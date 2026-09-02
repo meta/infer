@@ -932,10 +932,10 @@ let%test_module "implication" =
 
     let%expect_test _ =
       test_implies_conditions (x = i 1 && y = i 4) (x =. i 1 && y >. i 0) ;
-      [%expect {| implies conditions |}]
+      [%expect {| Not implied atom: [v6+1] = y |}]
 
 
     let%expect_test _ =
       test_implies_conditions (x = i 1 && y = i 4) (x =. i 1 && i 0 >. y) ;
-      [%expect {| Not implied atom: y < 0 |}]
+      [%expect {| Not implied atom: [-v6-1] = y |}]
   end )

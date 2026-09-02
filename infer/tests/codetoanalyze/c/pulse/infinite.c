@@ -14,7 +14,7 @@ void two_liner_ok(int x) {
   return;
 }
 
-void FN_simple_goto_bad(int y) {
+void simple_goto_bad(int y) {
 re:
   y++;
   goto re;
@@ -77,7 +77,7 @@ void loop_call_ok(int y) {
   return;
 }
 
-void FN_twovars_goto_bad(int y) {
+void twovars_goto_bad(int y) {
   int z = y;
   int x = 0;
 label:
@@ -203,7 +203,7 @@ void nested_loop_cond_ok(int y) {
   }
 }
 
-void FN_simple_loop_bad(int x) {
+void simple_loop_bad(int x) {
   int y = 1;
   while (x != 3)
     y++;
@@ -237,7 +237,7 @@ void loop_alternating_ok(int y, int x) {
   }
 }
 
-void FN_inner_loop_bad(int y, int x) {
+void inner_loop_bad(int y, int x) {
   while (y < 100) {
     while (x == 0)
       y++;
@@ -245,7 +245,7 @@ void FN_inner_loop_bad(int y, int x) {
   }
 }
 
-void inner_loop_ok(int y, int x) {
+void FP_inner_loop_ok(int y, int x) {
   while (y < 100) {
     while (x == 0) {
       y++;
@@ -281,7 +281,7 @@ re:
   }
 }
 
-int FN_conditional_goto_bad(int x, int y) {
+int conditional_goto_bad(int x, int y) {
 re:
   x++;
   if (y) {
@@ -382,13 +382,13 @@ void loop_with_return_var3_ok(int y) {
       y++;
 }
 
-void FN_while_ge_bad() {
+void while_ge_bad() {
   int i = 0;
   while ((i >= 0) == 1)
     i++;
 }
 
-void FN_while_even_bad() {
+void while_even_bad() {
   int i = 0;
   while (i % 2 == 0)
     i = i + 2;
@@ -401,7 +401,7 @@ int incr_if_non_zero(int x, int y) {
     return x + 1;
 }
 
-void incr_with_call_bad(int y) {
+void FN_incr_with_call_bad(int y) {
   int i = 0;
   while (i < 100)
     i = incr_if_non_zero(i, y);
@@ -599,7 +599,7 @@ void FN_nondet_loop_bad(int z) {
 
 /* From: AProVE: Non-termination proving for C Programs (Hensel et al. TACAS
  * 2022)*/
-void hensel_tacas22_bad(int x, int y) {
+void FN_hensel_tacas22_bad(int x, int y) {
   y = 0;
   while (x > 0) {
     x--;
@@ -762,7 +762,8 @@ void bitshift_right_loop_ok(int i) {
 }
 
 // Simple bitshift test - will terminate as i will eventually reach 0
-void bitshift_left_loop_ok(int i) {
+// technically UB...
+void FP_bitshift_left_loop_ok(int i) {
   while (i)
     i = i << 1;
 }
@@ -775,7 +776,7 @@ void bitshift_loop_ok(unsigned int i) {
 
 // Iterate over an array using a bitshift to compute array index leading to a
 // non-termination
-void FN_iterate_bitshift_bad(int array[256]) {
+void iterate_bitshift_bad(int array[256]) {
   unsigned int i = 1;
   while (i != 0) {
     array[i] = i;
@@ -849,7 +850,7 @@ void png_palette_ok(int val) {
 }
 
 /* Peter O'Hearn's test - not terminate */
-void FN_simple_loop_equal_bad() {
+void simple_loop_equal_bad() {
   int x = 42;
   while (x == x)
     x = x + 1;
@@ -882,7 +883,7 @@ void FN_goto_in_loop_bad() {
   }
 }
 
-void FN_goto_in_loop_without_eqtest_bad() {
+void goto_in_loop_without_eqtest_bad() {
   int i = 0;
   int j = 0;
   while (i < 10) {
