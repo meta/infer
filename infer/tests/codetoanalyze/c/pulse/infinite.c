@@ -14,7 +14,7 @@ void two_liner_ok(int x) {
   return;
 }
 
-void simple_goto_bad(int y) {
+void FN_simple_goto_bad(int y) {
 re:
   y++;
   goto re;
@@ -26,7 +26,7 @@ void simple_loop0_ok() {
     y++;
 }
 
-void simple_loop0_bad() {
+void FN_simple_loop0_bad() {
   int y = 0;
   int x = 0;
   while (y < 100)
@@ -40,7 +40,7 @@ end:
   return;
 }
 
-void entry_point_calling_bad() {
+void FN_entry_point_calling_bad() {
   simple_loop0_bad();
 }
 
@@ -77,7 +77,7 @@ void loop_call_ok(int y) {
   return;
 }
 
-void twovars_goto_bad(int y) {
+void FN_twovars_goto_bad(int y) {
   int z = y;
   int x = 0;
 label:
@@ -114,7 +114,7 @@ end:
   return;
 }
 
-void loop_conditional_bad(int y) {
+void FN_loop_conditional_bad(int y) {
   int x = 0;
   while (y < 100)
     if (y < 50)
@@ -174,7 +174,7 @@ void FN_two_nested_fst_bad(int k) {
   return r;
 }
 
-void two_nested_snd_bad(int k) {
+void FN_two_nested_snd_bad(int k) {
   int r = 0;
   for (int i = 0; i < k; i++)
     for (int j = 0; j < k; r++)
@@ -203,7 +203,7 @@ void nested_loop_cond_ok(int y) {
   }
 }
 
-void simple_loop_bad(int x) {
+void FN_simple_loop_bad(int x) {
   int y = 1;
   while (x != 3)
     y++;
@@ -237,7 +237,7 @@ void loop_alternating_ok(int y, int x) {
   }
 }
 
-void inner_loop_bad(int y, int x) {
+void FN_inner_loop_bad(int y, int x) {
   while (y < 100) {
     while (x == 0)
       y++;
@@ -262,7 +262,7 @@ void simple_dowhile_ok(int y, int x) {
   } while (0);
 }
 
-void simple_dowhile_bad(int y, int x) {
+void FN_simple_dowhile_bad(int y, int x) {
   do {
     x++;
   } while (y > 0);
@@ -281,7 +281,7 @@ re:
   }
 }
 
-int conditional_goto_bad(int x, int y) {
+int FN_conditional_goto_bad(int x, int y) {
 re:
   x++;
   if (y) {
@@ -388,7 +388,7 @@ void FN_while_ge_bad() {
     i++;
 }
 
-void while_even_bad() {
+void FN_while_even_bad() {
   int i = 0;
   while (i % 2 == 0)
     i = i + 2;
@@ -762,7 +762,7 @@ void bitshift_right_loop_ok(int i) {
 }
 
 // Simple bitshift test - will terminate as i will eventually reach 0
-void FP_bitshift_left_loop_ok(int i) {
+void bitshift_left_loop_ok(int i) {
   while (i)
     i = i << 1;
 }
@@ -775,8 +775,7 @@ void bitshift_loop_ok(unsigned int i) {
 
 // Iterate over an array using a bitshift to compute array index leading to a
 // non-termination
-/* Pulse-inf: false negative. Unable to reason about bitshift */
-void iterate_bitshift_bad(int array[256]) {
+void FN_iterate_bitshift_bad(int array[256]) {
   unsigned int i = 1;
   while (i != 0) {
     array[i] = i;
@@ -850,7 +849,7 @@ void png_palette_ok(int val) {
 }
 
 /* Peter O'Hearn's test - not terminate */
-void simple_loop_equal_bad() {
+void FN_simple_loop_equal_bad() {
   int x = 42;
   while (x == x)
     x = x + 1;
@@ -883,7 +882,7 @@ void FN_goto_in_loop_bad() {
   }
 }
 
-void goto_in_loop_without_eqtest_bad() {
+void FN_goto_in_loop_without_eqtest_bad() {
   int i = 0;
   int j = 0;
   while (i < 10) {
@@ -929,7 +928,7 @@ int constant_loop_ok(int i, int j) {
 
 /* in this example, the back-edge could also be considered as a loop-entry (if
  * b1=false) */
-int nested_goto_bad(int b1, int b2, int b3, int b4) {
+int FN_nested_goto_bad(int b1, int b2, int b3, int b4) {
   int x = 0;
   if (b1) {
   retry:
@@ -974,7 +973,7 @@ void no_incr_first_iterations_interproc_ok() {
   }
 }
 
-void FP_string_ok(const char* name) {
+void string_ok(const char* name) {
   unsigned hash = 31L;
   const char* ptr;
 
