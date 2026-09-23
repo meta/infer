@@ -13,7 +13,7 @@ void trivial_constant_true_bad() {
   while(0 == 0) {}
 }
 
-void condition_never_changes_bad() {
+void FN_condition_never_changes_bad() {
   int i = 0;
   int j = 0;
   while (i == 0) {
@@ -29,14 +29,14 @@ void FN_never_zero_bad() {
   }
 }
 
-void always_gt_zero_bad() {
+void FN_always_gt_zero_bad() {
   int i = 1;
   while (i > 0) {
     i++;
   }
 }
 
-void complex_condition_always_true_bad() {
+void FN_complex_condition_always_true_bad() {
   int i = 0;
   while (i+2 > 0) {
     i++;

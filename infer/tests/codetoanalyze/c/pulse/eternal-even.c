@@ -8,14 +8,14 @@
 int is_even(unsigned int x) { return ((x % 2) == 0); }
 
 /* Bad: loop may not terminate */
-void nonterm_is_even_simple_bad() {
+void FN_nonterm_is_even_simple_bad() {
   int x = 0;
   while ((x % 2) == 0)
     x += 2;
 }
 
 /* Bad: loop may not terminate (with param) */
-void nonterm_is_even_param_bad(int x) {
+void FN_nonterm_is_even_param_bad(int x) {
   while ((x % 2) == 0)
     x += 2;
 }
@@ -110,7 +110,7 @@ void terminate_nested_loop_ok(unsigned int x) {
 
 /* Bad: second nested loop may not terminate due to predicate being true on
  * negative integer */
-void nonterm_nested_loop_bad(int x) {
+void FN_nonterm_nested_loop_bad(int x) {
   while (x < 5) {
     x++;
     while (x < 6)
@@ -130,7 +130,7 @@ void terminate_nested_seq_loop_ok(int x) {
 }
 
 /* Bad: Last loop of the function may not terminate */
-void nonterm_nested_seq_loop_bad(int x) {
+void FN_nonterm_nested_seq_loop_bad(int x) {
   while (x < 5) {
     x++;
     while (x < 6)

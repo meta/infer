@@ -302,6 +302,20 @@ let unify rhs unification =
   unify_rhs_from_stack ~rhs unification >>= unify_rhs_from_array_indices ~rhs
 
 
+let formula_imply unification ~(astate_entry : AbductiveDomain.t) ~(astate_lhs : AbductiveDomain.t)
+    =
+  let open IResult.Let_syntax in
+  let* () =
+    PulseFormula.implies_conditions_up_to ~subst:unification.subst astate_lhs.path_condition
+      ~implies:astate_lhs.path_condition
+  in
+  (* [astate_entry = astate_rhs * φ_entry]. We want to establish that [astate_entry] is
+             compatible with conditions in [astate_rhs], which contains inferred constraints on the
+             heap abstract values in [astate_entry].  i.e. [φ_entry ∧ lhs.path_condition] is SAT *)
+  L.d_printfln "checking that we can enter the loop based on these conditions" ;
+  PulseFormula.compatible_conditions astate_entry.path_condition astate_lhs.path_condition
+
+
 let implies (astate_lhs : AbductiveDomain.t)
     ((astate_entry : AbductiveDomain.t), (astate_rhs : AbductiveDomain.t)) =
   L.d_printfln_escaped
@@ -329,24 +343,9 @@ let implies (astate_lhs : AbductiveDomain.t)
         (astate_lhs.post :> BaseDomain.t)
         BaseDomain.pp_no_attrs
         (astate_rhs.post :> BaseDomain.t) ;
-      match
-        PulseFormula.implies_conditions_up_to ~subst:unification.subst astate_lhs.path_condition
-          ~implies:astate_lhs.path_condition
-      with
-      | Ok () -> (
-          (* [astate_entry = astate_rhs * φ_entry]. We want to establish that [astate_entry] is
-             compatible with conditions in [astate_rhs], which contains inferred constraints on the
-             heap abstract values in [astate_entry].  i.e. [φ_entry ∧ lhs.path_condition] is SAT *)
-          L.d_printfln "checking that we can enter the loop based on these conditions" ;
-          match
-            PulseFormula.compatible_conditions astate_entry.path_condition astate_lhs.path_condition
-          with
-          | Ok _ ->
-              true
-          | Error (`Contradiction unsat_info) ->
-              L.d_printfln_escaped "implication failed, UNSAT when adding pure facts:@\n  %s"
-                (unsat_info.reason ()) ;
-              false )
+      match formula_imply unification ~astate_entry ~astate_lhs with
+      | Ok () ->
+          true
       | Error (`Contradiction unsat_info) ->
           L.d_printfln_escaped "implication failed, UNSAT when adding pure facts:@\n  %s"
             (unsat_info.reason ()) ;
