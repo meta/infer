@@ -21,7 +21,7 @@ void nonterm_is_even_param_bad(int x) {
 }
 
 /* Bad: loop may not terminate (with function call) */
-void nonterm_is_even_call_bad(int x) {
+void FN_nonterm_is_even_call_bad(int x) {
   while (is_even(x))
     x += 2;
 }
@@ -59,7 +59,7 @@ void terminate_is_odd_param_ok(unsigned int x) {
 }
 
 /* Bad: may not terminate if input is odd */
-void nonterm_is_not_even_call_bad(unsigned int x) {
+void FN_nonterm_is_not_even_call_bad(unsigned int x) {
   while (!is_even(x))
     x += 2;
 }
@@ -162,7 +162,7 @@ void terminate_is_valid_state_ok(int state) {
 }
 
 /* Bad: State machine may loop infinitely */
-void nonterm_stuttering_state_bad(int state) {
+void FN_nonterm_stuttering_state_bad(int state) {
   while (state != 5) {
     switch (state) {
       case 1:
