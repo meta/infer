@@ -1,0 +1,59 @@
+/* @generated */
+digraph cfg {
+"static_assert_function_control#58.c2e6e7a1aed31d81_1" [label="1: Start static_assert_function_control\nFormals:  key:Key&\nLocals:  \n  " color=yellow style=filled]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_1" -> "static_assert_function_control#58.c2e6e7a1aed31d81_4" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_2" [label="2: Exit static_assert_function_control \n  " color=yellow style=filled]
+	
+
+"static_assert_function_control#58.c2e6e7a1aed31d81_3" [label="3: + \n  " ]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_3" -> "static_assert_function_control#58.c2e6e7a1aed31d81_11" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_4" [label="4:  Call _fun_Key::operator_bool \n   n$0=*&key:Key& [line 45, column 10]\n  _=*n$0:Key [line 45, column 10]\n  n$2=_fun_Key::operator_bool(n$0:Key&) [line 45, column 10]\n " shape="box"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_4" -> "static_assert_function_control#58.c2e6e7a1aed31d81_5" ;
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_4" -> "static_assert_function_control#58.c2e6e7a1aed31d81_6" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_5" [label="5: Prune (true branch, boolean exp) \n   PRUNE(n$2, true); [line 45, column 10]\n " shape="invhouse"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_5" -> "static_assert_function_control#58.c2e6e7a1aed31d81_7" ;
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_5" -> "static_assert_function_control#58.c2e6e7a1aed31d81_8" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_6" [label="6: Prune (false branch, boolean exp) \n   PRUNE(!n$2, false); [line 45, column 10]\n " shape="invhouse"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_6" -> "static_assert_function_control#58.c2e6e7a1aed31d81_10" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_7" [label="7: Prune (true branch, boolean exp) \n   PRUNE(1, true); [line 45, column 17]\n " shape="invhouse"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_7" -> "static_assert_function_control#58.c2e6e7a1aed31d81_9" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_8" [label="8: Prune (false branch, boolean exp) \n   PRUNE(!1, false); [line 45, column 17]\n " shape="invhouse"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_8" -> "static_assert_function_control#58.c2e6e7a1aed31d81_10" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_9" [label="9:  ConditionalStmt Branch \n   *&return:_Bool=1 [line 45, column 10]\n " shape="box"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_9" -> "static_assert_function_control#58.c2e6e7a1aed31d81_3" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_10" [label="10:  ConditionalStmt Branch \n   *&return:_Bool=0 [line 45, column 10]\n " shape="box"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_10" -> "static_assert_function_control#58.c2e6e7a1aed31d81_3" ;
+"static_assert_function_control#58.c2e6e7a1aed31d81_11" [label="11:  Return Stmt \n  " shape="box"]
+	
+
+	 "static_assert_function_control#58.c2e6e7a1aed31d81_11" -> "static_assert_function_control#58.c2e6e7a1aed31d81_2" ;
+"operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_1" [label="1: Start Key::operator_bool\nFormals:  this:Key*\nLocals:  \n  " color=yellow style=filled]
+	
+
+	 "operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_1" -> "operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_3" ;
+"operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_2" [label="2: Exit Key::operator_bool \n  " color=yellow style=filled]
+	
+
+"operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_3" [label="3:  Return Stmt \n   *&return:_Bool=1 [line 41, column 36]\n " shape="box"]
+	
+
+	 "operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_3" -> "operator_bool#Key#(15099258609458.ae4e1e04ccc06fb9_2" ;
+}
