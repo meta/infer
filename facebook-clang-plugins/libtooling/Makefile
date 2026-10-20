@@ -58,6 +58,7 @@ test: build/FacebookClangPlugin.dylib
 	   for EXPFILE in $(EXPFILES_FORMULA); do                                       \
 	     TEST=$${EXPFILE%.exp};                                                     \
 	     EXTRA_FLAGS="";                                                            \
+	     EXTRA_PLUGIN_FLAGS="";                                                     \
 	     case "$(SRCFILE_FORMULA)" in                                               \
 	     *.c )                                                                      \
 	       EXTRA_FLAGS="-target x86_64-unknown-linux";                              \
@@ -77,9 +78,14 @@ test: build/FacebookClangPlugin.dylib
 	       EXTRA_FLAGS="--std=c++14 -ObjC++ -fblocks $(IOSFLAGS)";                  \
 	       ;;                                                                       \
 	     esac;                                                                      \
+	     if [ "$(SRCFILE_FORMULA)" = "tests/skip_bodies_path_regex.cpp" ]; then        \
+	       EXTRA_PLUGIN_FLAGS="-Xclang -plugin-arg-$$P -Xclang";                      \
+	       EXTRA_PLUGIN_FLAGS="$$EXTRA_PLUGIN_FLAGS SKIP_BODIES_PATH_REGEX=skip_bodies_path_regex_header\.h$$"; \
+	     fi;                                                                        \
 	     $(RUNTEST) "$$TEST" $(FILTERFILE_FORMULA)                                  \
 	       $(CLANG_FRONTEND) $$EXTRA_FLAGS -Xclang -plugin -Xclang $$P              \
 	       -Xclang -plugin-arg-$$P -Xclang -                                        \
+	       $$EXTRA_PLUGIN_FLAGS                                                     \
 	       -Xclang -plugin-arg-$$P -Xclang USE_TEMP_DIR_FOR_DEDUPLICATION=build/tmp_$$P \
 	       -c $(SRCFILE_FORMULA);                                                   \
 	   done;                                                                        \
