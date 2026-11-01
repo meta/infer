@@ -1485,6 +1485,18 @@ let matchers : matcher list =
     Cplusplus.Vector.at ~desc:"Enumeration.nextElement" x (AbstractValue.mk_fresh (), []) )
     |> with_non_disj
   ; -"java.lang.AssertionError" &:: "<init>" <>$ capt_arg $--> assertion_error
+    (* Stop the normal path at Intrinsics throwers.
+       Keep null-check handling separate to preserve Java-to-Kotlin null-flow diagnostics. *)
+  ; -"kotlin.jvm.internal.Intrinsics" &:: "throwUninitializedPropertyAccessException"
+    &--> Basic.early_exit |> with_non_disj
+  ; -"kotlin.jvm.internal.Intrinsics" &:: "throwUninitializedProperty" &--> Basic.early_exit
+    |> with_non_disj
+  ; -"kotlin.jvm.internal.Intrinsics" &:: "throwUndefinedForReified" &--> Basic.early_exit
+    |> with_non_disj
+  ; -"kotlin.jvm.internal.Intrinsics" &:: "throwAssert" &--> Basic.early_exit |> with_non_disj
+  ; -"kotlin.jvm.internal.Intrinsics" &:: "throwIllegalArgument" &--> Basic.early_exit
+    |> with_non_disj
+  ; -"kotlin.jvm.internal.Intrinsics" &:: "throwIllegalState" &--> Basic.early_exit |> with_non_disj
   ; -"java.lang.Object" &:: "<init>" &--> Basic.skip |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements_lang "Object")
     &:: "equals"
