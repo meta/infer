@@ -28,7 +28,8 @@ type lhs_index_to_visit =
   { addr_lhs_dest: AbstractValue.t
   ; addr_lhs: ValueHistory.t
   ; access_lhs: Access.t
-  ; addr_hist_rhs: AbstractValue.t * ValueHistory.t }
+  ; addr_hist_rhs: AbstractValue.t * ValueHistory.t
+  ; addr_rhs_changed_in_lhs: bool }
 
 let pp_subst fmt subst =
   (AddressMap.pp ~pp_value:(fun fmt addr -> AbstractValue.pp fmt addr)) fmt subst
@@ -234,7 +235,7 @@ let translate_access_to_rhs astate subst (access_lhs : Access.t) : _ * Access.t 
 (** Unify the (abstract memory) subgraph of [lhs] reachable from [addr_lhs] in [unification.astate]
     starting from address [addr_rhs]. Report an error if some invalid addresses are traversed in the
     process. *)
-let rec unify_lhs_from_address ~lhs ~addr_lhs ~addr_hist_rhs unification =
+let rec unify_lhs_from_address ~lhs ~addr_lhs ~addr_hist_rhs ~addr_rhs_changed_in_lhs unification =
   let* visited_status, unification =
     visit unification ~lhs:(lhs.AbductiveDomain.post :> BaseDomain.t) ~addr_lhs ~addr_hist_rhs
   in
@@ -242,45 +243,66 @@ let rec unify_lhs_from_address ~lhs ~addr_lhs ~addr_hist_rhs unification =
   | `AlreadyVisited ->
       Ok unification
   | `NotAlreadyVisited ->
+      let addr_rhs = fst addr_hist_rhs in
       L.d_printfln "visiting from address %a <-> %a" AbstractValue.pp addr_lhs AbstractValue.pp
-        (fst addr_hist_rhs) ;
+        addr_rhs ;
+      let addr_rhs_changed_in_lhs' =
+        AbductiveDomain.AddressAttributes.get_written_to addr_rhs lhs |> Option.is_some
+      in
       if Memory.exists_edge ~f:(fun _ -> true) addr_lhs lhs then
-        match
-          BaseAddressAttributes.check_valid
-            (AbductiveDomain.CanonValue.canon' unification.astate (fst addr_hist_rhs))
-            (unification.astate.post :> BaseDomain.t).attrs
-        with
-        | Error _ ->
-            raise_notrace (Contradiction InvalidAccess)
-        | Ok () ->
-            PulseResult.container_fold ~fold:(Memory.fold_edges addr_lhs) ~init:unification lhs
-              ~f:(fun unification (access_lhs, (addr_lhs_dest, addr_lhs)) ->
-                match (access_lhs : Access.t) with
-                | ArrayAccess _ ->
-                    Ok
-                      { unification with
-                        array_indices_to_visit=
-                          {addr_lhs_dest; addr_lhs; access_lhs; addr_hist_rhs}
-                          :: unification.array_indices_to_visit }
-                | FieldAccess _ | Dereference ->
-                    (* only array accessess depend on abstract values and need translation *)
-                    let access_rhs = access_lhs in
-                    let astate, addr_hist_dest_rhs =
-                      Memory.eval_edge addr_hist_rhs access_rhs unification.astate
-                    in
-                    let unification = {unification with astate} in
-                    unify_lhs_from_address ~lhs ~addr_lhs:addr_lhs_dest
-                      ~addr_hist_rhs:addr_hist_dest_rhs unification )
+        unify_edges_from ~lhs ~addr_lhs ~addr_hist_rhs
+          ~addr_rhs_changed_in_lhs:addr_rhs_changed_in_lhs' unification
+      else if
+        (* maybe the [addr_rhs] has been unfolded further by only reads since a previous iteration
+             and is now visible in [lhs] (which represents the latest iteration), keep exploring
+             then *)
+        Memory.exists_edge ~f:(fun _ -> true) addr_rhs lhs && not addr_rhs_changed_in_lhs
+      then
+        unify_edges_from ~lhs ~addr_lhs:addr_rhs ~addr_hist_rhs
+          ~addr_rhs_changed_in_lhs:addr_rhs_changed_in_lhs' unification
       else Ok unification
 
 
-let unify_lhs_from_array_index ~lhs {addr_lhs_dest; access_lhs; addr_hist_rhs} unification =
+and unify_edges_from ~lhs ~addr_lhs ~addr_hist_rhs ~addr_rhs_changed_in_lhs unification =
+  match
+    BaseAddressAttributes.check_valid
+      (AbductiveDomain.CanonValue.canon' unification.astate (fst addr_hist_rhs))
+      (unification.astate.post :> BaseDomain.t).attrs
+  with
+  | Error _ ->
+      raise_notrace (Contradiction InvalidAccess)
+  | Ok () ->
+      PulseResult.container_fold ~fold:(Memory.fold_edges addr_lhs) ~init:unification lhs
+        ~f:(fun unification (access_lhs, (addr_lhs_dest, addr_lhs)) ->
+          match (access_lhs : Access.t) with
+          | ArrayAccess _ ->
+              Ok
+                { unification with
+                  array_indices_to_visit=
+                    {addr_lhs_dest; addr_lhs; access_lhs; addr_hist_rhs; addr_rhs_changed_in_lhs}
+                    :: unification.array_indices_to_visit }
+          | FieldAccess _ | Dereference ->
+              (* only array accessess depend on abstract values and need translation *)
+              let access_rhs = access_lhs in
+              let astate, addr_hist_dest_rhs =
+                Memory.eval_edge addr_hist_rhs access_rhs unification.astate
+              in
+              let unification = {unification with astate} in
+              L.d_printfln "following lhs edge %a -> %a" Access.pp access_lhs AbstractValue.pp
+                addr_lhs_dest ;
+              unify_lhs_from_address ~lhs ~addr_lhs:addr_lhs_dest ~addr_hist_rhs:addr_hist_dest_rhs
+                ~addr_rhs_changed_in_lhs unification )
+
+
+let unify_lhs_from_array_index ~lhs
+    {addr_lhs_dest; access_lhs; addr_hist_rhs; addr_rhs_changed_in_lhs} unification =
   let subst, access_rhs = translate_access_to_rhs unification.astate unification.subst access_lhs in
   let astate, addr_hist_dest_rhs = Memory.eval_edge addr_hist_rhs access_rhs unification.astate in
   let unification = {unification with astate; subst} in
   (* HACK: we should probably visit the value in the (array) access too, but since it's a value
      normally it shouldn't appear in the heap anyway so there should be nothing to visit. *)
-  unify_lhs_from_address ~lhs ~addr_lhs:addr_lhs_dest ~addr_hist_rhs:addr_hist_dest_rhs unification
+  unify_lhs_from_address ~lhs ~addr_lhs:addr_lhs_dest ~addr_hist_rhs:addr_hist_dest_rhs
+    ~addr_rhs_changed_in_lhs unification
 
 
 let unify_lhs_from_array_indices ~lhs unification =
@@ -295,7 +317,8 @@ let unify_lhs_from_array_indices ~lhs unification =
 let unify_lhs_from_stack ~lhs unification =
   fold_lhs_stack lhs unification
     ~f:(fun _pvar ~addr_hist_lhs:(addr_lhs, _pre_hist) ~addr_hist_rhs unification ->
-      unify_lhs_from_address ~lhs ~addr_lhs ~addr_hist_rhs unification )
+      unify_lhs_from_address ~lhs ~addr_lhs ~addr_hist_rhs ~addr_rhs_changed_in_lhs:false
+        unification )
 
 
 let unify lhs unification =
