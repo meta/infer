@@ -1577,7 +1577,7 @@ module PulseTransferFunctions = struct
             AnalysisState.set_active_loop id ;
             let abstracted_astate =
               PulseEternal.abstract astate
-              |> AbductiveDomain.add_loop_invariant_under_inference ~entry:astate id
+              |> AbductiveDomain.set_loop_invariant_under_inference ~entry:astate id
             in
             ([ContinueProgram astate; ContinueProgram abstracted_astate], path, astate_n) )
           else ([ContinueProgram astate], path, astate_n)
@@ -1597,19 +1597,24 @@ module PulseTransferFunctions = struct
           let id = Procdesc.Node.unsafe_int_to_id header_id in
           if Config.pulse_eternal then
             match AbductiveDomain.get_loop_invariant_under_inference id astate with
-            | Some {previous_astate_at_header; astate_entry}
-              when List.exists previous_astate_at_header ~f:(fun astate_at_loop_head ->
-                       PulseEternal.implies astate (astate_entry, astate_at_loop_head) ) ->
-                let location = Procdesc.Node.get_loc cfg_node in
-                (* typically we get back only one [AbortProgram] state but it could also be zero if we
-                 discover the summary is UNSAT *)
-                let exec_states =
-                  AccessResult.of_result path
-                    (Error (ReportableError {astate; diagnostic= InfiniteLoopError {location}}))
-                  |> PulseReport.report_result analysis_data path location
-                in
-                (exec_states, path, astate_n)
-            | _ ->
+            | Some {previous_astate_at_header; astate_entry} ->
+                if
+                  List.exists previous_astate_at_header ~f:(fun astate_at_loop_head ->
+                      PulseEternal.implies astate (astate_entry, astate_at_loop_head) )
+                then
+                  let location = Procdesc.Node.get_loc cfg_node in
+                  (* typically we get back only one [AbortProgram] state but it could also be zero if we
+                     discover the summary is UNSAT *)
+                  let exec_states =
+                    AccessResult.of_result path
+                      (Error (ReportableError {astate; diagnostic= InfiniteLoopError {location}}))
+                    |> PulseReport.report_result analysis_data path location
+                  in
+                  (exec_states, path, astate_n)
+                else
+                  let astate = AbductiveDomain.add_loop_invariant_under_inference id astate in
+                  ([ContinueProgram astate], path, astate_n)
+            | None ->
                 ([ContinueProgram astate], path, astate_n)
           else
             let timestamp = path.PathContext.timestamp in

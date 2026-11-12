@@ -245,7 +245,7 @@ void inner_loop_bad(int y, int x) {
   }
 }
 
-void FP_inner_loop_ok(int y, int x) {
+void inner_loop_ok(int y, int x) {
   while (y < 100) {
     while (x == 0) {
       y++;
@@ -503,7 +503,7 @@ int Ack(int x, int y) {
 #include <stdlib.h>
 
 int nondet() { return (rand()); }
-int benchmark_nondet_cook06_ok() {
+int benchmark_nondet_cook06_bad() {
   int x = nondet();
   int y = nondet();
 
@@ -523,6 +523,8 @@ int benchmark_nondet_cook06_ok() {
           p = &x;
         }
         if (!b) {
+          // infinite loop: if we get here then we will take this path
+          // forever since b never changes and k keeps doing k--; k++.
           k++;
         }
       }
@@ -672,9 +674,8 @@ void FN_nestedloop2_chen14_bad(int k, int j) {
   }
 }
 
-/* pulse-inf used to find bug - Now FN */
 // TNT proves non-termination
-void FN_nestedloop_chen14_bad(int i) {
+void nestedloop_chen14_bad(int i) {
   if (i == 10) {
     while (i > 0) {
       i = i - 1;
@@ -872,7 +873,7 @@ void allocate_all_in_array_ok(int* array[]) {
 }
 
 /* Infinite Goto in loop */
-void FN_goto_in_loop_bad() {
+void goto_in_loop_bad() {
   int i = 0;
 
   while (i < 10) {
