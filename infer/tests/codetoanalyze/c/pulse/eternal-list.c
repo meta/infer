@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/* FP case present in LibXML */
 struct _xmlLink {
   struct _xmlLink* next;
   struct _xmlLink* prev;

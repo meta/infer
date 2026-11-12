@@ -73,13 +73,12 @@ type t = private
   ; transitive_info: TransitiveInfo.t  (** record transitive information inter-procedurally *)
   ; recursive_calls: PulseMutualRecursion.Set.t
   ; loop_header_info: PulseLoopHeaderInfo.t
-  ; loop_invariant_under_inference: loop_invariant_under_inference option
+  ; loop_invariant_under_inference: loop_invariant_under_inference Procdesc.IdMap.t
   ; unknown_values: bool  (** did we generate at least one unknown abstract value on this path? *)
   ; skipped_calls: SkippedCalls.t  (** metadata: procedure calls for which no summary was found *)
   }
 
-and loop_invariant_under_inference =
-  {header: PulseLoopHeaderInfo.id; previous_astate_at_header: t list; astate_entry: t}
+and loop_invariant_under_inference = {previous_astate_at_header: t list; astate_entry: t}
 [@@deriving equal]
 
 val leq : lhs:t -> rhs:t -> bool
@@ -417,7 +416,9 @@ val push_loop_header_info : PulseLoopHeaderInfo.id -> Timestamp.t -> t -> t
 val get_loop_invariant_under_inference :
   PulseLoopHeaderInfo.id -> t -> loop_invariant_under_inference option
 
-val add_loop_invariant_under_inference : PulseLoopHeaderInfo.id -> entry:t -> t -> t
+val add_loop_invariant_under_inference : PulseLoopHeaderInfo.id -> t -> t
+
+val set_loop_invariant_under_inference : PulseLoopHeaderInfo.id -> entry:t -> t -> t
 
 val record_transitive_access : Location.t -> t -> t
 
