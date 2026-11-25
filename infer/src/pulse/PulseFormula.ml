@@ -71,13 +71,6 @@ let add_conditions (atoms, depth) conditions =
 
 let ttrue = {conditions= Atom.Map.empty; phi= Formula.ttrue}
 
-(* added pulse-infinite *)
-let extract_path_cond (var : t) : int Atom.Map.t = var.conditions
-
-let extract_term_cond (var : t) = Formula.get_terminal_conds var.phi
-
-let extract_term_cond2 (var : t) = Formula.get_terminal_terms var.phi
-
 let pp_with_pp_var pp_var fmt {conditions; phi} =
   let pp_conditions fmt conditions =
     if Atom.Map.is_empty conditions then F.pp_print_string fmt "(empty)"
@@ -197,9 +190,9 @@ module Intervals = struct
         Sat (phi, new_eqs)
 end
 
-let and_atom atom formula ~add_term =
+let and_atom atom formula =
   let open SatUnsat.Import in
-  let* phi, new_eqs = Formula.Normalizer.and_atom atom (formula.phi, RevList.empty) ~add_term in
+  let* phi, new_eqs = Formula.Normalizer.and_atom atom (formula.phi, RevList.empty) in
   let+ formula = Intervals.incorporate_new_eqs new_eqs {formula with phi} in
   (formula, new_eqs)
 
@@ -223,7 +216,7 @@ let and_mk_atom binop op1 op2 formula =
     Intervals.and_binop ~negated:false binop op1 op2 (formula, RevList.empty)
   in
   let atom = (mk_atom_of_binop binop) (Term.of_operand op1) (Term.of_operand op2) in
-  let+ formula, new_eqs' = and_atom atom formula ~add_term:false in
+  let+ formula, new_eqs' = and_atom atom formula in
   (formula, RevList.append new_eqs new_eqs')
 
 
@@ -237,7 +230,7 @@ let and_not_equal = and_mk_atom Ne
 
 let and_is_int v ikind formula =
   let atom = Atom.equal (IsInt (Var v, ikind)) Term.one in
-  and_atom atom formula ~add_term:false
+  and_atom atom formula
 
 
 let and_less_equal = and_mk_atom Le
@@ -246,29 +239,24 @@ let and_less_than = and_mk_atom Lt
 
 let and_equal_unop v (op : Unop.t) x formula =
   let* formula = Intervals.unop v op x formula in
-  and_atom (Equal (Var v, Term.of_unop op (Term.of_operand x))) formula ~add_term:false
+  and_atom (Equal (Var v, Term.of_unop op (Term.of_operand x))) formula
 
 
 let and_equal_binop v (bop : Binop.t) x y formula =
   let* formula = Intervals.binop v bop x y formula in
-  and_atom
-    (Equal (Var v, Term.of_binop bop (Term.of_operand x) (Term.of_operand y)))
-    formula ~add_term:false
+  and_atom (Equal (Var v, Term.of_binop bop (Term.of_operand x) (Term.of_operand y))) formula
 
 
 let and_equal_string_concat v x y formula =
-  and_atom
-    (Equal (Var v, StringConcat (Term.of_operand x, Term.of_operand y)))
-    formula ~add_term:false
+  and_atom (Equal (Var v, StringConcat (Term.of_operand x, Term.of_operand y))) formula
 
 
-let prune_atom ~depth atom (formula, new_eqs) ~add_term =
+let prune_atom ~depth atom (formula, new_eqs) =
   (* Use [phi] to normalize [atom] here to take previous [prune]s into account. *)
   Debug.p "prune atom %a in %a@\n" (Atom.pp_with_pp_var Var.pp) atom pp formula ;
   let* normalized_atoms = Formula.Normalizer.normalize_atom formula.phi atom in
   let* phi, new_eqs =
-    Formula.Normalizer.and_normalized_atoms (formula.phi, new_eqs) normalized_atoms ~orig_atom:atom
-      ~add_term
+    Formula.Normalizer.and_normalized_atoms (formula.phi, new_eqs) normalized_atoms
   in
   let conditions =
     List.fold normalized_atoms ~init:formula.conditions ~f:(fun conditions atom ->
@@ -281,7 +269,7 @@ let prune_atom ~depth atom (formula, new_eqs) ~add_term =
 let prune_atoms ~depth atoms formula_new_eqs =
   (* dont add atom on that path as it would be doubly added by prune_binop/and_binop then *)
   SatUnsat.list_fold atoms ~init:formula_new_eqs ~f:(fun formula_new_eqs atom ->
-      prune_atom ~depth atom formula_new_eqs ~add_term:false )
+      prune_atom ~depth atom formula_new_eqs )
 
 
 let prune_binop ?(depth = 0) ~negated (bop : Binop.t) x y formula =
@@ -394,9 +382,7 @@ let and_equal_instanceof v1 v2 t ~nullable formula =
   let tenv = PulseContext.tenv_exn () in
   let t = Tenv.expand_hack_alias_in_typ tenv t in
   let* formula, new_eqs' =
-    and_atom
-      (Atom.equal (Var v1) (IsInstanceOf {var= v2; typ= t; nullable}))
-      formula ~add_term:false
+    and_atom (Atom.equal (Var v1) (IsInstanceOf {var= v2; typ= t; nullable})) formula
   in
   let* formula, new_eqs' =
     match DynamicTypes.evaluate_instanceof formula v2 t nullable with
@@ -407,7 +393,6 @@ let and_equal_instanceof v1 v2 t ~nullable formula =
           (* It might look odd to keep the instanceof around, but removing it messes up the latency calculations
              because there's then no dependency on v2 *)
           Formula.Normalizer.and_atom (Atom.equal (Var v1) value_term) (formula.phi, new_eqs')
-            ~add_term:false
         in
         Sat ({formula with phi}, neweqs')
   in
@@ -486,9 +471,7 @@ let and_fold_subst_variables formula0 ~up_to_f:formula_foreign ~init ~f:f_var =
     IContainer.fold_of_pervasives_set_fold Atom.Set.fold atoms_foreign ~init:acc_phi_new_eqs
       ~f:(fun (acc_f, phi_new_eqs) atom_foreign ->
         let acc_f, atom = Atom.fold_subst_variables atom_foreign ~init:acc_f ~f_subst in
-        let phi_new_eqs =
-          Formula.Normalizer.and_atom atom phi_new_eqs ~add_term:false |> sat_value_exn
-        in
+        let phi_new_eqs = Formula.Normalizer.and_atom atom phi_new_eqs |> sat_value_exn in
         (acc_f, phi_new_eqs) )
   in
   let and_ phi_foreign acc phi =
@@ -522,9 +505,7 @@ let and_conditions_fold_subst_variables phi0 ~up_to_f:phi_foreign ~init ~f:f_var
     IContainer.fold_of_pervasives_map_fold Atom.Map.fold conditions_foreign ~init
       ~f:(fun (acc_f, phi_new_eqs) (atom_foreign, depth) ->
         let acc_f, atom = Atom.fold_subst_variables atom_foreign ~init:acc_f ~f_subst in
-        let phi_new_eqs =
-          prune_atom ~depth:(depth + 1) atom phi_new_eqs ~add_term:true |> sat_value_exn
-        in
+        let phi_new_eqs = prune_atom ~depth:(depth + 1) atom phi_new_eqs |> sat_value_exn in
         (acc_f, phi_new_eqs) )
   in
   try
@@ -977,14 +958,14 @@ end = struct
           if filter atom_foreign then
             let atom = Atom.subst_variables atom_foreign ~f:f_subst in
             let phi, _new_eqs =
-              Formula.Normalizer.and_atom atom (phi, RevList.empty) ~add_term:false |> sat_value_exn
+              Formula.Normalizer.and_atom atom (phi, RevList.empty) |> sat_value_exn
             in
             phi
           else phi )
         phi atoms_foreign
     in
     let assert_atom phi atom =
-      match Formula.Normalizer.and_atom (Atom.nnot atom) (phi, RevList.empty) ~add_term:false with
+      match Formula.Normalizer.and_atom (Atom.nnot atom) (phi, RevList.empty) with
       | Unsat unsat_info ->
           L.d_printfln_escaped "implies %a by %a" (Atom.pp_with_pp_var Var.pp) atom
             SatUnsat.pp_unsat_info unsat_info ;
@@ -996,16 +977,6 @@ end = struct
       Stdlib.Seq.iter
         (fun atom_foreign -> Atom.subst_variables atom_foreign ~f:f_subst |> assert_atom phi)
         atoms_foreign
-    in
-    let implies_terms phi terms =
-      Stdlib.Seq.concat_map
-        (fun term ->
-          Option.value_exn
-            (Atom.atoms_of_term ~is_neq_zero:(Formula.is_neq_zero phi) ~force_to_atom:true
-               ~negated:false term )
-          |> ListLabels.to_seq )
-        terms
-      |> implies_atoms phi
     in
     try
       (* first use the HEURISTIC above to add some of the formula as facts *)
@@ -1048,7 +1019,6 @@ end = struct
              Formula.term_eqs_iter (fun t v -> f (Atom.Equal (t, Var v))) formula_foreign.phi ) ) ;
       (* try to imply each atom in the conditions *)
       implies_atoms phi (formula_foreign.conditions |> Atom.Map.to_seq |> Seq.map fst) ;
-      implies_terms phi (formula_foreign.phi.term_conditions2 |> Term.Set.to_seq) ;
       Ok ()
     with
     | NotImplied (phi, atom) ->
@@ -1070,29 +1040,16 @@ end = struct
       Seq.fold_left
         (fun phi atom ->
           let phi, _new_eqs =
-            Formula.Normalizer.and_atom atom (phi, RevList.empty) ~add_term:false |> sat_value_exn
+            Formula.Normalizer.and_atom atom (phi, RevList.empty) |> sat_value_exn
           in
           phi )
         phi atoms
-    in
-    let and_terms terms phi =
-      let atoms =
-        Seq.concat_map
-          (fun term ->
-            Option.value_exn
-              (Atom.atoms_of_term ~is_neq_zero:(Formula.is_neq_zero phi) ~force_to_atom:true
-                 ~negated:false term )
-            |> ListLabels.to_seq )
-          terms
-      in
-      and_atoms atoms phi
     in
     try
       let phi =
         and_term_eqs formula2.phi formula1.phi
         |> and_atoms (formula2.phi.atoms |> Atom.Set.to_seq)
         |> and_atoms (formula2.conditions |> Atom.Map.to_seq |> Seq.map fst)
-        |> and_terms (formula2.phi.term_conditions2 |> Term.Set.to_seq)
       in
       L.d_printfln "result is SAT: @[%a@]" (Formula.pp_with_pp_var Var.pp) phi ;
       Ok ()
@@ -1231,9 +1188,7 @@ let pp_formula_explained pp_var fmt {phi} =
        ; linear_eqs_occurrences= _
        ; tableau_occurrences= _
        ; term_eqs_occurrences= _
-       ; atoms_occurrences= _
-       ; term_conditions= _
-       ; term_conditions2= _ }
+       ; atoms_occurrences= _ }
        [@warning "+missing-record-field-pattern"] ) =
     phi
   in
@@ -1318,34 +1273,15 @@ let join {conditions= conditions_lhs; phi= phi_lhs} {conditions= conditions_rhs;
   {conditions= conditions_join; phi= phi_join}
 
 
-type path_stamp = {path_cond: int Atom.Map.t; atom_set: Atom.Set.t; term_set: Term.Set.t}
-[@@deriving compare, equal]
+type path_stamp = {path_cond: int Atom.Map.t} [@@deriving compare, equal]
+
+let extract_path_stamp formula = {path_cond= formula.conditions}
 
 let pp_path_cond fmt cond =
   if Atom.Map.is_empty cond then F.pp_print_string fmt "(empty)" else pp_conditions Var.pp fmt cond
 
 
-let pp_atom_set fmt set =
-  if Atom.Set.is_empty set then F.pp_print_string fmt "(empty)"
-  else Atom.Set.pp_with_pp_var Var.pp fmt set
-
-
-let pp_term_set fmt set =
-  if Term.Set.is_empty set then F.pp_print_string fmt "(empty)"
-  else Term.Set.pp_with_pp_var Var.pp fmt set
-
-
-let extract_path_stamp formula =
-  let path_cond = extract_path_cond formula in
-  let atom_set = extract_term_cond formula in
-  let term_set = extract_term_cond2 formula in
-  {path_cond; atom_set; term_set}
-
-
-let pp_path_stamp fmt {path_cond; atom_set; term_set} =
-  F.fprintf fmt "{@[<v>path_cond=%a@;atom_set=%a@;term_set=%a@]}" pp_path_cond path_cond pp_atom_set
-    atom_set pp_term_set term_set
-
+let pp_path_stamp fmt {path_cond} = F.fprintf fmt "{@[<v>path_cond=%a@@]}" pp_path_cond path_cond
 
 type function_symbol = Term.function_symbol = Unknown of Var.t | Procname of Procname.t
 [@@deriving compare, equal]
