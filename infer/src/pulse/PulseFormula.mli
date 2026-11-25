@@ -143,14 +143,7 @@ val and_equal_string_concat : Var.t -> operand -> operand -> t -> (t * new_eqs) 
 val and_is_int : Var.t -> Typ.ikind -> t -> (t * new_eqs) SatUnsat.t
 
 val prune_binop :
-     ?depth:int
-  -> negated:bool
-  -> Binop.t
-  -> ?need_atom:bool
-  -> operand
-  -> operand
-  -> t
-  -> (t * new_eqs) SatUnsat.t
+  ?depth:int -> negated:bool -> Binop.t -> operand -> operand -> t -> (t * new_eqs) SatUnsat.t
 
 (** {3 Operations} *)
 

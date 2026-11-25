@@ -928,7 +928,7 @@ int constant_loop_ok(int i, int j) {
 
 /* in this example, the back-edge could also be considered as a loop-entry (if
  * b1=false) */
-int FN_nested_goto_bad(int b1, int b2, int b3, int b4) {
+int nested_goto_bad(int b1, int b2, int b3, int b4) {
   int x = 0;
   if (b1) {
   retry:

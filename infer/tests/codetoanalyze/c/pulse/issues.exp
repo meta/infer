@@ -141,6 +141,7 @@ codetoanalyze/c/pulse/infinite.c, incr_with_call_bad, 3, INFINITE_LOOP, no_bucke
 codetoanalyze/c/pulse/infinite.c, Ack, 5, MUTUAL_RECURSION_CYCLE, no_bucket, WARNING, [`Ack` makes a recursive call to `Ack`]
 codetoanalyze/c/pulse/infinite.c, Ack, 10, MUTUAL_RECURSION_CYCLE, no_bucket, WARNING, [`Ack` makes a recursive call to `Ack`]
 codetoanalyze/c/pulse/infinite.c, hensel_tacas22_bad, 7, INFINITE_LOOP, no_bucket, WARNING, [in loop]
+codetoanalyze/c/pulse/infinite.c, nested_goto_bad, 7, INFINITE_LOOP, no_bucket, WARNING, [in loop]
 codetoanalyze/c/pulse/initlistexpr.c, array_init_bad, 4, NULLPTR_DEREFERENCE, no_bucket, ERROR, [is assigned to the null pointer,assigned,invalid access occurs here]
 codetoanalyze/c/pulse/initlistexpr.c, array_zero_filler_bad, 2, NULLPTR_DEREFERENCE, no_bucket, ERROR, [is assigned to the null pointer,assigned,invalid access occurs here]
 codetoanalyze/c/pulse/initlistexpr.c, array_empty_braces_bad, 2, NULLPTR_DEREFERENCE, no_bucket, ERROR, [is assigned to the null pointer,assigned,invalid access occurs here]

@@ -128,55 +128,7 @@ module Intervals = struct
     >>| update_formula formula
 
 
-  let update_formula_for_infinite_loop_checker ~need_atom binop op1 op2 formula =
-    let binop_unknown (binop : Binop.t) =
-      match binop with Eq | Ne | Le | Lt | Gt | Ge -> false | _ -> true
-    in
-    if phys_equal need_atom false || binop_unknown binop then formula
-    else
-      let atom_to_binop (binop : Binop.t) =
-        match binop with
-        | Eq ->
-            (false, Atom.equal)
-        | Ne ->
-            (false, Atom.not_equal)
-        | Le ->
-            (false, Atom.less_equal)
-        | Lt ->
-            (false, Atom.less_than)
-        | Gt ->
-            (true, Atom.less_than)
-        | Ge ->
-            (true, Atom.less_equal)
-        | _ ->
-            L.die InternalError
-              "PULSEINF: and_binop: Wrong argument to [mk_atom_of_binop]: %a -- this should never \
-               happen "
-              Binop.pp binop
-      in
-      let inv, op = atom_to_binop binop in
-      let invcond = inv in
-      (* Handle non-termination cases with while (x == x) by translating (x == x) to (0 == 0) *)
-      (* If this is not done, each x has a new version per iteration and we have a false negative *)
-      let opcond =
-        match (Term.of_operand op1, Term.of_operand op2) with
-        | Term.Var v1, Term.Var v2 ->
-            phys_equal v1 v2
-        | _, _ ->
-            false
-      in
-      let swapcond = match (binop : Binop.t) with Eq -> true | _ -> false in
-      let swapterm = Atom.equal Term.zero Term.zero in
-      let atom =
-        if opcond && swapcond then swapterm
-        else if invcond then op (Term.of_operand op2) (Term.of_operand op1)
-        else op (Term.of_operand op1) (Term.of_operand op2)
-      in
-      let newphi = Formula.and_termcond_atoms formula.phi [atom] in
-      {formula with phi= newphi}
-
-
-  let and_binop ~negated binop op1 op2 ?(need_atom = false) (formula, new_eqs) =
+  let and_binop ~negated binop op1 op2 (formula, new_eqs) =
     let v1_opt, i1_opt = interval_and_var_of_operand formula.phi op1 in
     let v2_opt, i2_opt = interval_and_var_of_operand formula.phi op2 in
     match CItv.abduce_binop_is_true ~negated binop i1_opt i2_opt with
@@ -203,11 +155,6 @@ module Intervals = struct
               in
               let+ formula = incorporate_new_eqs new_eqs {formula with phi} in
               (formula, new_eqs) )
-        in
-        let formula =
-          if Config.pulse_experimental_infinite_loop_checker then
-            update_formula_for_infinite_loop_checker ~need_atom binop op1 op2 formula
-          else formula
         in
         refine v1_opt i1_better_opt (formula, new_eqs) >>= refine v2_opt i2_better_opt
 
@@ -337,25 +284,10 @@ let prune_atoms ~depth atoms formula_new_eqs =
       prune_atom ~depth atom formula_new_eqs ~add_term:false )
 
 
-let infinite_loop_checker_prune_binop bop tx ty t formula =
-  (* Check for cases like while (x == x) by rewriting them to while (0 == 0) *)
-  let opcond = match (tx, ty) with Term.Var v1, Term.Var v2 -> phys_equal v1 v2 | _, _ -> false in
-  let swapcond = match (bop : Binop.t) with Eq -> true | _ -> false in
-  let swapterm = Term.of_binop Eq Term.zero Term.zero in
-  let atom = if opcond && swapcond then swapterm else t in
-  let phi = Formula.and_termcond_binop formula.phi atom in
-  {formula with phi}
-
-
-let prune_binop ?(depth = 0) ~negated (bop : Binop.t) ?(need_atom = false) x y formula =
+let prune_binop ?(depth = 0) ~negated (bop : Binop.t) x y formula =
   let tx = Term.of_operand x in
   let ty = Term.of_operand y in
   let t = Term.of_binop bop tx ty in
-  let formula =
-    if Config.pulse_experimental_infinite_loop_checker then
-      infinite_loop_checker_prune_binop bop tx ty t formula
-    else formula
-  in
   let atoms =
     Option.value_exn
       (Atom.atoms_of_term ~is_neq_zero:(Formula.is_neq_zero formula.phi) ~force_to_atom:true
@@ -365,8 +297,7 @@ let prune_binop ?(depth = 0) ~negated (bop : Binop.t) ?(need_atom = false) x y f
      important to do [prune_atoms] *first* otherwise it might become trivial. For instance adding [x
      = 4] would prune [4 = 4] and so not add anything to [formula.conditions] instead of adding [x =
      4]. *)
-  prune_atoms ~depth atoms (formula, RevList.empty)
-  >>= Intervals.and_binop ~negated bop x y ~need_atom
+  prune_atoms ~depth atoms (formula, RevList.empty) >>= Intervals.and_binop ~negated bop x y
 
 
 let is_known_zero formula v =
