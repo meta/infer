@@ -123,9 +123,7 @@ type t = private
   ; term_eqs_occurrences: TermMapOccurrences.t
         (** like [linear_eqs_occurrences] but for [term_eqs] so bindings are from variables to sets
             of terms *)
-  ; atoms_occurrences: AtomMapOccurrences.t  (** likewise for [atoms] *)
-  ; term_conditions: Atom.Set.t  (** Termination conditions for pulse-inf *)
-  ; term_conditions2: Term.Set.t  (** Termination conditions for pulse-inf *) }
+  ; atoms_occurrences: AtomMapOccurrences.t  (** likewise for [atoms] *) }
 [@@deriving compare, equal, yojson_of]
 
 val pp_with_pp_var : (F.formatter -> Var.t -> unit) -> F.formatter -> t -> unit
@@ -198,10 +196,6 @@ val remove_term_eq : Term.t -> Var.t -> t -> t
 
 val add_atom : Atom.t -> t -> t
 
-val and_termcond_atoms : t -> Atom.t list -> t
-
-val and_termcond_binop : t -> Term.t -> t
-
 val remove_atom : Atom.t -> t -> t
 
 val add_tableau_eq : Var.t -> LinArith.t -> t -> t
@@ -227,10 +221,6 @@ val set_var_eqs : var_eqs -> t -> t
 val set_tableau : Tableau.t -> t -> t
 
 val set_intervals : intervals -> t -> t
-
-val get_terminal_conds : t -> Atom.Set.t
-
-val get_terminal_terms : t -> Term.Set.t
 
 val join : t -> t -> t
 
@@ -267,11 +257,10 @@ module Normalizer : sig
 
   val normalize_atom : t -> Atom.t -> Atom.t list SatUnsat.t
 
-  val and_normalized_atoms :
-    t * new_eqs -> Atom.t list -> orig_atom:Atom.t -> add_term:bool -> (t * new_eqs) SatUnsat.t
+  val and_normalized_atoms : t * new_eqs -> Atom.t list -> (t * new_eqs) SatUnsat.t
   (** use with the result of {!normalize_atom} in place of {!and_atom} *)
 
-  val and_atom : Atom.t -> t * new_eqs -> add_term:bool -> (t * new_eqs) SatUnsat.t
+  val and_atom : Atom.t -> t * new_eqs -> (t * new_eqs) SatUnsat.t
   (** [and_atom atom (phi, new_eqs)] is
       [SatUnsat.(normalize_atom phi atom >>= and_normalized_atoms (phi, new_eqs))] *)
 

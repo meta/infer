@@ -12,8 +12,6 @@ module Atom = PulseFormulaAtom
 module Formula = PulseFormulaPhi
 module Var = PulseFormulaVar
 
-(* Pulse-infinite added *)
-
 (** Linear Arithmetic *)
 module LinArith : sig
   (** linear combination of variables, eg [2·x + 3/4·y + 12] *)
@@ -65,20 +63,15 @@ type t =
             since abstract values [Var.t] have immutable semantics *) }
 [@@deriving compare, equal, yojson_of]
 
-type path_stamp = {path_cond: int Atom.Map.t; atom_set: Atom.Set.t; term_set: Term.Set.t}
-[@@deriving compare, equal]
+type path_stamp = {path_cond: int Atom.Map.t} [@@deriving compare, equal]
 
 val extract_path_stamp : t -> path_stamp
 
 val pp_path_stamp : F.formatter -> path_stamp -> unit
 
-(* End pulse-infinite *)
-
 (** {2 Arithmetic solver}
 
     Build formulas from SIL and tries to decide if they are (mostly un-)satisfiable. *)
-
-(* type t [@@deriving compare, equal, yojson_of] *)
 
 val pp : F.formatter -> t -> unit
 

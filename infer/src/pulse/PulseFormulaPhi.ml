@@ -181,7 +181,7 @@ module Unsafe : sig
               congruence closure capability to the domain over uninterpreted parts of the domain
               (meaning the atoms and term equalities that are not just linear arithmetic and handled
               in a complete-ish fashion by [linear_eqs], [var_eqs], [tableau]). Even on interpreted
-              domains like linear arithmetic [term_eqs] is needed to provide on-the-fly
+              c domains like linear arithmetic [term_eqs] is needed to provide on-the-fly
               normalisation by detecting when two variables are equal to the same term, which
               [linear_eqs] will do nothing about (eg [x=0∧y=0] doesn't trigger [x=y] in [linear_eqs]
               but [term_eqs] is in charge of detecting it).
@@ -221,9 +221,7 @@ module Unsafe : sig
     ; term_eqs_occurrences: TermMapOccurrences.t
           (** like [linear_eqs_occurrences] but for [term_eqs] so bindings are from variables to
               sets of terms *)
-    ; atoms_occurrences: AtomMapOccurrences.t  (** likewise for [atoms] *)
-    ; term_conditions: Atom.Set.t  (** Termination conditions for pulse-inf *)
-    ; term_conditions2: Term.Set.t  (** Termination conditions for pulse-inf *) }
+    ; atoms_occurrences: AtomMapOccurrences.t  (** likewise for [atoms] *) }
   [@@deriving compare, equal, yojson_of]
 
   val pp_with_pp_var : (F.formatter -> Var.t -> unit) -> F.formatter -> t -> unit
@@ -296,10 +294,6 @@ module Unsafe : sig
 
   val add_atom : Atom.t -> t -> t
 
-  val and_termcond_atoms : t -> Atom.t list -> t
-
-  val and_termcond_binop : t -> Term.t -> t
-
   val remove_atom : Atom.t -> t -> t
 
   val add_tableau_eq : Var.t -> LinArith.t -> t -> t
@@ -325,10 +319,6 @@ module Unsafe : sig
   val set_tableau : Tableau.t -> t -> t
 
   val set_intervals : intervals -> t -> t
-
-  val get_terminal_conds : t -> Atom.Set.t
-
-  val get_terminal_terms : t -> Term.Set.t
 
   val join : t -> t -> t
 
@@ -366,9 +356,7 @@ end = struct
     ; linear_eqs_occurrences: VarMapOccurrences.t
     ; tableau_occurrences: VarMapOccurrences.t
     ; term_eqs_occurrences: TermMapOccurrences.t
-    ; atoms_occurrences: AtomMapOccurrences.t
-    ; term_conditions: Atom.Set.t  (** Termination conditions for pulse-inf *)
-    ; term_conditions2: Term.Set.t }
+    ; atoms_occurrences: AtomMapOccurrences.t }
   [@@deriving compare, equal, yojson_of]
 
   let ttrue =
@@ -383,9 +371,7 @@ end = struct
     ; linear_eqs_occurrences= Var.Map.empty
     ; tableau_occurrences= Var.Map.empty
     ; term_eqs_occurrences= Var.Map.empty
-    ; atoms_occurrences= Var.Map.empty
-    ; term_conditions= Atom.Set.empty
-    ; term_conditions2= Term.Set.empty }
+    ; atoms_occurrences= Var.Map.empty }
 
 
   let get_repr phi x = VarUF.find phi.var_eqs x
@@ -404,14 +390,11 @@ end = struct
        ; linear_eqs_occurrences= _
        ; tableau_occurrences= _
        ; term_eqs_occurrences= _
-       ; atoms_occurrences= _
-       ; term_conditions
-       ; term_conditions2 }
+       ; atoms_occurrences= _ }
        [@warning "+missing-record-field-pattern"] ) =
     VarUF.is_empty var_eqs && Var.Map.is_empty const_eqs && Var.Map.is_empty type_constraints
     && Var.Map.is_empty linear_eqs && term_eqs_is_empty term_eqs && Var.Map.is_empty tableau
-    && Var.Map.is_empty intervals && Atom.Set.is_empty atoms && Atom.Set.is_empty term_conditions
-    && Term.Set.is_empty term_conditions2
+    && Var.Map.is_empty intervals && Atom.Set.is_empty atoms
 
 
   (* {2 [term_eqs] interface due to the totally opaque type} *)
@@ -479,9 +462,7 @@ end = struct
          ; linear_eqs_occurrences
          ; tableau_occurrences
          ; term_eqs_occurrences
-         ; atoms_occurrences
-         ; term_conditions
-         ; term_conditions2 }
+         ; atoms_occurrences }
          [@warning "+missing-record-field-pattern"] ) as phi ) =
     let is_first = ref true in
     let pp_if condition header pp fmt x =
@@ -511,12 +492,6 @@ end = struct
     (pp_if (not (Var.Map.is_empty intervals)) "intervals" (pp_var_map ~arrow:"" CItv.pp pp_var))
       fmt intervals ;
     (pp_if (not (Atom.Set.is_empty atoms)) "atoms" (Atom.Set.pp_with_pp_var pp_var)) fmt atoms ;
-    (pp_if (not (Atom.Set.is_empty term_conditions)) "term_conds" (Atom.Set.pp_with_pp_var pp_var))
-      fmt term_conditions ;
-    (pp_if
-       (not (Term.Set.is_empty term_conditions2))
-       "term_conds2" (Term.Set.pp_with_pp_var pp_var) )
-      fmt term_conditions2 ;
     if Config.debug_level_analysis >= 3 then (
       (pp_if
          (not (Var.Map.is_empty linear_eqs_occurrences))
@@ -813,27 +788,6 @@ end = struct
     {phi with atoms= Atom.Set.add atom phi.atoms; atoms_occurrences}
 
 
-  let add_termination_atom atom phi =
-    let atoms_occurrences =
-      Atom.fold_variables atom ~init:phi.atoms_occurrences ~f:(fun occurrences v' ->
-          AtomMapOccurrences.add v' ~occurs_in:atom occurrences )
-    in
-    {phi with term_conditions= Atom.Set.add atom phi.term_conditions; atoms_occurrences}
-
-
-  let rec and_termcond_atoms (phi : t) (atoms : Atom.t list) : t =
-    match atoms with
-    | hd :: tl ->
-        let newphi = add_termination_atom hd phi in
-        and_termcond_atoms newphi tl
-    | _ ->
-        phi
-
-
-  let and_termcond_binop (phi : t) (term : Term.t) : t =
-    {phi with term_conditions2= Term.Set.add term phi.term_conditions2}
-
-
   let remove_atom_ atom atoms atoms_occurrences =
     let atoms_occurrences =
       Atom.fold_variables atom ~init:atoms_occurrences ~f:(fun occurrences v' ->
@@ -876,10 +830,6 @@ end = struct
 
   let set_intervals intervals phi = {phi with intervals}
 
-  let get_terminal_conds t = t.term_conditions
-
-  let get_terminal_terms t = t.term_conditions2
-
   let unsafe_mk ~var_eqs ~const_eqs ~type_constraints ~linear_eqs ~term_eqs ~tableau ~intervals
       ~atoms ~linear_eqs_occurrences ~tableau_occurrences ~term_eqs_occurrences ~atoms_occurrences =
     { var_eqs
@@ -893,9 +843,7 @@ end = struct
     ; linear_eqs_occurrences
     ; tableau_occurrences
     ; term_eqs_occurrences
-    ; atoms_occurrences
-    ; term_conditions= Atom.Set.empty
-    ; term_conditions2= Term.Set.empty }
+    ; atoms_occurrences }
 
 
   let join phi1 _phi2 =
@@ -967,8 +915,6 @@ end = struct
             term_eqs_v
             (phi.term_eqs, phi.term_eqs_occurrences)
     in
-    let term_conditions = phi.term_conditions in
-    let term_conditions2 = phi.term_conditions2 in
     { var_eqs
     ; const_eqs
     ; type_constraints
@@ -980,9 +926,7 @@ end = struct
     ; linear_eqs_occurrences
     ; tableau_occurrences
     ; term_eqs_occurrences
-    ; atoms_occurrences
-    ; term_conditions
-    ; term_conditions2 }
+    ; atoms_occurrences }
 
 
   let remove_condition_for_join atom phi_lhs phi_rhs =
@@ -1022,9 +966,7 @@ let fold_variables
        ; linear_eqs_occurrences= _
        ; tableau_occurrences= _
        ; term_eqs_occurrences= _
-       ; atoms_occurrences= _
-       ; term_conditions= _
-       ; term_conditions2= _ }
+       ; atoms_occurrences= _ }
        [@warning "+missing-record-field-pattern"] ) as phi ) ~init ~f =
   let init = VarUF.fold_elements var_eqs ~init ~f in
   let init = fold_constant_var_map const_eqs ~init ~f in
@@ -1063,11 +1005,10 @@ module Normalizer : sig
 
   val normalize_atom : t -> Atom.t -> Atom.t list SatUnsat.t
 
-  val and_normalized_atoms :
-    t * new_eqs -> Atom.t list -> orig_atom:Atom.t -> add_term:bool -> (t * new_eqs) SatUnsat.t
+  val and_normalized_atoms : t * new_eqs -> Atom.t list -> (t * new_eqs) SatUnsat.t
   (** use with the result of {!normalize_atom} in place of {!and_atom} *)
 
-  val and_atom : Atom.t -> t * new_eqs -> add_term:bool -> (t * new_eqs) SatUnsat.t
+  val and_atom : Atom.t -> t * new_eqs -> (t * new_eqs) SatUnsat.t
   (** [and_atom atom (phi, new_eqs)] is
       [SatUnsat.(normalize_atom phi atom >>= and_normalized_atoms (phi, new_eqs))] *)
 
@@ -1764,9 +1705,7 @@ end = struct
                                  Debug.p "adding %a not equal to zero" Var.pp var ;
                                  let atom = Atom.NotEqual (Var var, Term.zero) in
                                  let* atoms = Atom.eval ~is_neq_zero:(is_neq_zero phi) atom in
-                                 and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom
-                                   ~add_term:true
-                                 >>| snd )
+                                 and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd )
                                else Sat (phi, new_eqs) )
                              else if
                                match tx with
@@ -1782,9 +1721,7 @@ end = struct
                                if nullable then
                                  let atom = Atom.NotEqual (Var var, Term.zero) in
                                  let* atoms = Atom.eval ~is_neq_zero:(is_neq_zero phi) atom in
-                                 and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom
-                                   ~add_term:true
-                                 >>| snd
+                                 and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd
                                else Sat (phi, new_eqs) )
                              else if normalize_var_const phi (Var y) |> Term.is_zero then
                                and_notbelow ~fuel var typ (phi, new_eqs)
@@ -1816,9 +1753,7 @@ end = struct
                            Debug.p "Found new atoms %a@\n"
                              (Pp.seq ~sep:"," (Atom.pp_with_pp_var Var.pp))
                              atoms ;
-                           and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom
-                             ~add_term:true
-                           >>| snd )
+                           and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd )
                    | Domain | DomainAndRange -> (
                        let* phi, new_eqs = phi_new_eqs_sat in
                        let subst_target_x =
@@ -1879,9 +1814,7 @@ end = struct
                                Debug.p "adding atoms %a instead of term_eq@\n"
                                  (Pp.seq ~sep:"," (Atom.pp_with_pp_var Var.pp))
                                  atoms ;
-                               and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom
-                                 ~add_term:true
-                               >>| snd
+                               and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd
                            | None -> (
                              match get_term_eq phi t' with
                              | None -> (
@@ -1926,10 +1859,9 @@ end = struct
             let* phi, new_eqs = phi_new_eqs_sat in
             if Atom.Set.mem atom phi.atoms then
               let phi = remove_atom atom phi in
-              and_atom ~fuel ~add_term:false
-                (Atom.subst_variables
-                   ~f:(fun x' -> if Var.equal x' x then subst_target_x else VarSubst x')
-                   atom )
+              and_atom ~fuel
+                (Atom.subst_variables atom ~f:(fun x' ->
+                     if Var.equal x' x then subst_target_x else VarSubst x' ) )
                 (phi, new_eqs)
               >>| snd
             else phi_new_eqs_sat )
@@ -1986,9 +1918,7 @@ end = struct
                               Debug.p "also adding greater than zero" ;
                               let atom = Atom.LessThan (Term.zero, Var var) in
                               let* atoms = Atom.eval ~is_neq_zero:(is_neq_zero phi) atom in
-                              and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom
-                                ~add_term:true
-                              >>| snd )
+                              and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd )
                             else Sat (phi, new_eqs)
                           in
                           and_below ~fuel var typ (phi, new_eqs)
@@ -2007,9 +1937,7 @@ end = struct
                         Debug.p "Found new atoms thanks to %a≠0: [%a]@\n" Var.pp v
                           (Pp.seq ~sep:"," (Atom.pp_with_pp_var Var.pp))
                           atoms ;
-                        and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom
-                          ~add_term:true
-                        >>| snd ) )
+                        and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd ) )
               in_term_eqs (Sat phi_new_eqs) )
 
 
@@ -2095,21 +2023,15 @@ end = struct
         (false, phi_new_eqs)
 
 
-  and and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom ~add_term =
-    let upd_phi =
-      if add_term && Config.pulse_experimental_infinite_loop_checker then
-        and_termcond_atoms phi [orig_atom]
-      else phi
-    in
-    SatUnsat.list_fold atoms
-      ~init:(false, (upd_phi, new_eqs))
-      ~f:(fun (linear_changed, (phi, new_eqs)) atom ->
-        let+ changed', phi_new_eqs = and_normalized_atom ~fuel (phi, new_eqs) atom in
+  and and_normalized_atoms ~fuel phi_new_eqs atoms =
+    SatUnsat.list_fold atoms ~init:(false, phi_new_eqs)
+      ~f:(fun (linear_changed, phi_new_eqs) atom ->
+        let+ changed', phi_new_eqs = and_normalized_atom ~fuel phi_new_eqs atom in
         (linear_changed || changed', phi_new_eqs) )
 
 
-  and and_atom ~fuel atom (phi, new_eqs) ~add_term =
-    normalize_atom phi atom >>= and_normalized_atoms ~fuel (phi, new_eqs) ~orig_atom:atom ~add_term
+  and and_atom ~fuel atom (phi, new_eqs) =
+    normalize_atom phi atom >>= and_normalized_atoms ~fuel (phi, new_eqs)
 
 
   and and_var_is_zero ~fuel v (phi, new_eqs) =
@@ -2157,12 +2079,12 @@ end = struct
 
 
   (* the rest of this module doesn't need to know about the [linear_changed] return value *)
-  let and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom ~add_term =
-    and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom ~add_term >>| snd
+  let and_normalized_atoms ~fuel (phi, new_eqs) atoms =
+    and_normalized_atoms ~fuel (phi, new_eqs) atoms >>| snd
 
 
-  let and_atom atom ((phi, _) as phi_new_eqs) ~add_term =
-    with_base_fuel phi @@ fun ~fuel -> and_atom atom phi_new_eqs ~add_term ~fuel >>| snd
+  let and_atom atom ((phi, _) as phi_new_eqs) =
+    with_base_fuel phi @@ fun ~fuel -> and_atom atom phi_new_eqs ~fuel >>| snd
 
 
   let and_var_term ~fuel v t (phi, new_eqs) =
@@ -2180,7 +2102,7 @@ end = struct
       | None ->
           Sat (phi, new_eqs)
       | Some atoms ->
-          and_normalized_atoms ~fuel (phi, new_eqs) atoms ~orig_atom:atom ~add_term:true
+          and_normalized_atoms ~fuel (phi, new_eqs) atoms
     in
     solve_normalized_term_eq ~fuel new_eqs t' v' phi
 
@@ -2203,19 +2125,17 @@ end = struct
     with_base_fuel phi @@ and_notbelow v t phi_new_eqs
 
 
-  let and_atom atom phi_new_eqs ~add_term =
+  let and_atom atom phi_new_eqs =
     Debug.p "BEGIN and_atom %a@\n" (Atom.pp_with_pp_var Var.pp) atom ;
-    let phi_new_eqs' = and_atom atom phi_new_eqs ~add_term in
+    let phi_new_eqs' = and_atom atom phi_new_eqs in
     Debug.p "END and_atom %a -> %a@\n" (Atom.pp_with_pp_var Var.pp) atom
       (SatUnsat.pp (Pp.pair ~fst:(pp_with_pp_var Var.pp) ~snd:pp_new_eqs))
       phi_new_eqs' ;
     phi_new_eqs'
 
 
-  let and_normalized_atoms ((phi, _) as phi_new_eqs) atoms ~orig_atom ~add_term =
-    let phi_new_eqs' =
-      with_base_fuel phi @@ and_normalized_atoms phi_new_eqs atoms ~orig_atom ~add_term
-    in
+  let and_normalized_atoms ((phi, _) as phi_new_eqs) atoms =
+    let phi_new_eqs' = with_base_fuel phi @@ and_normalized_atoms phi_new_eqs atoms in
     Debug.p "and_normalized_atoms [@[<v>%a@]] -> %a@\n"
       (Pp.seq ~sep:";" (Atom.pp_with_pp_var Var.pp))
       atoms
