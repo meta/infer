@@ -591,7 +591,8 @@ let%test_module "inequalities" =
         phi: var_eqs: y=v6
              && linear_eqs: a2 = 0 ∧ a1 = 1 ∧ x = 32 ∧ y = 64
              && term_eqs: 0=a2∧1=a1∧32=x∧64=y
-             && intervals: a2=0 ∧ x=32 ∧ y=64|}]
+             && intervals: a2=0 ∧ x=32 ∧ y=64
+        |}]
 
 
     let%expect_test "(negated) inequality followed by pruned equality" =

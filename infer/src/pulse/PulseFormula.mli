@@ -60,7 +60,10 @@ type t =
             them so normalization w.r.t. [phi] would make them trivially true most of the time. *)
   ; phi: Formula.t
         (** the arithmetic constraints of the current symbolic state; true in both the pre and post
-            since abstract values [Var.t] have immutable semantics *) }
+            since abstract values [Var.t] have immutable semantics *)
+  ; phi_no_prunes: Formula.t
+        (** same as [phi] but conditional information from [prune_*] functions is not included; used
+            for the termination analysis *) }
 [@@deriving compare, equal, yojson_of]
 
 type path_stamp = {path_cond: int Atom.Map.t} [@@deriving compare, equal]
