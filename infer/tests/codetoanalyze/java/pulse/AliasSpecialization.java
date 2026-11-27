@@ -63,8 +63,9 @@ public class AliasSpecialization {
   }
 
   // the two cells written by the callee are the same cell, and alias specialization does not
-  // support array accesses yet
-  public static void FN_coincidingCellsThenNullDerefBad() {
+  // support array accesses yet, so the summary cannot be applied; the call is modelled as
+  // unknown instead of discarding the caller's state, which is what lets this be reported
+  public static void coincidingCellsThenNullDerefBad() {
     int[] a = new int[8];
     sink += writeTwoCells(a, 0);
     Object o = null;
