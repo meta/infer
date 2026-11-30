@@ -113,7 +113,7 @@ function Home() {
             users, and help prevent crashes or poor performance.
           </p>
           <div className={styles.buttons}>
-            <div className="col col--2 margin-horiz--sm">
+            <div className="margin-horiz--sm">
               <Link
                 className={classnames(
                   "button button--secondary button--lg",
@@ -124,7 +124,7 @@ function Home() {
                 Get Started
               </Link>
             </div>
-            <div className="col col--2 margin-horiz--sm">
+            <div className="margin-horiz--sm">
               <Link
                 className={classnames(
                   "button button--secondary button--lg",
