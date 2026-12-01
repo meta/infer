@@ -535,6 +535,61 @@ module Resource = struct
 
   let selector_usage_modeled = StringSet.of_list ["isOpen"; "keys"; "provider"; "selectedKeys"]
 
+  (* [Pipe.open] allocates the source and sink together. [source] and [sink] return those same
+     channels, so closing either reference releases the channel allocated with the pipe. *)
+  let pipe_source_field = Fieldname.make PulseOperations.pulse_model_type "__infer_pipe_source"
+
+  let pipe_sink_field = Fieldname.make PulseOperations.pulse_model_type "__infer_pipe_sink"
+
+  (* [read] and [write] do not close the channel and may throw [IOException]. Left unknown, either
+     call makes Pulse drop the channel. *)
+  let pipe_source_usage_modeled_throws_IOException = StringSet.of_list ["read"]
+
+  let pipe_sink_usage_modeled_throws_IOException = StringSet.of_list ["write"]
+
+  (* [java.nio.channels.Pipe.open] returns a pipe whose source and sink channels each own a native
+     file descriptor until [close]. [Pipe] itself is not [Closeable], so the pipe value is not the
+     resource: the channels allocated here are. [source] and [sink] hand back those channels.
+     [open] may throw [IOException] before either channel exists. *)
+  let pipe_open : model_no_non_disj =
+   fun ({callee_procname; path; location; ret= ret_id, _} as model_data) astate ->
+    let desc = Procname.to_simplified_string ~withclass:true callee_procname in
+    let alloc_channel class_name =
+      let allocator = Attribute.JavaResource (JavaClassName.from_string class_name) in
+      Basic.alloc_not_null ~desc allocator None ~initialize:true model_data
+    in
+    let alloc_state =
+      let<**> astate = alloc_channel "java.nio.channels.Pipe$SourceChannel" astate in
+      match PulseOperations.read_id ret_id astate with
+      | None ->
+          Basic.ok_continue astate
+      | Some source -> (
+          let<**> astate = alloc_channel "java.nio.channels.Pipe$SinkChannel" astate in
+          match PulseOperations.read_id ret_id astate with
+          | None ->
+              Basic.ok_continue astate
+          | Some sink -> (
+              let<**> astate =
+                Basic.alloc_no_leak_not_null ~desc None ~initialize:true model_data astate
+              in
+              match PulseOperations.read_id ret_id astate with
+              | None ->
+                  Basic.ok_continue astate
+              | Some pipe ->
+                  let<*> astate = write_field path pipe_source_field source location pipe astate in
+                  let<+> astate = write_field path pipe_sink_field sink location pipe astate in
+                  astate ) )
+    in
+    alloc_state
+    @ call_may_throw_exception (JavaClassName.from_string "java.io.IOException") model_data astate
+
+
+  let pipe_endpoint field pipe : model_no_non_disj =
+   fun {path; location; ret= ret_id, _} astate ->
+    let<+> astate, _field_addr, channel = load_field path field location pipe astate in
+    PulseOperations.write_id ret_id channel astate
+
+
   let use ~exn_class_name : model_no_non_disj =
     let exn = JavaClassName.from_string exn_class_name in
     fun model_data astate ->
@@ -1245,6 +1300,33 @@ let matchers : matcher list =
   ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.Selector")
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.selector_usage_modeled)
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+    (* [Pipe.open] returns a pipe whose source and sink channels own native file descriptors until
+       [close]. [Pipe] is not [Closeable] and [open] does not go through a modeled constructor, so
+       the channels were never tracked (same gap as [Selector.open]). [source] and [sink] return
+       the channels allocated by [open]. [read] and [write] may throw [IOException] without closing
+       the channel. Left unknown, any of them makes Pulse drop the channel. *)
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.Pipe")
+    &:: "open" <>--> Resource.pipe_open |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.Pipe")
+    &:: "source" <>$ capt_arg_payload
+    $--> Resource.pipe_endpoint Resource.pipe_source_field
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.Pipe")
+    &:: "sink" <>$ capt_arg_payload
+    $--> Resource.pipe_endpoint Resource.pipe_sink_field
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.Pipe$SourceChannel")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.pipe_source_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.Pipe$SinkChannel")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.pipe_sink_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
     (* [Files.newDirectoryStream] returns a fresh directory stream that holds an open directory
        handle until [close]. It does not go through a modeled constructor, so the stream was never
        tracked (same gap as the other [Files] factories, #2110). *)

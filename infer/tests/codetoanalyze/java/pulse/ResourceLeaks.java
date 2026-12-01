@@ -41,7 +41,9 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.Pipe;
 import java.nio.channels.Selector;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -903,6 +905,74 @@ public class ResourceLeaks {
 
   public Selector selectorReturnedOk() throws IOException {
     return Selector.open();
+  }
+
+  // Pipe.open returns a pipe whose source and sink channels own native file descriptors until
+  // close(). Pipe itself is not Closeable. Left unknown, Pulse never allocates the channels, so
+  // not closing them is missed. source() and sink() return the same channels that open() created.
+
+  public void pipeOpenNotClosedBad() throws IOException {
+    Pipe.open();
+  }
+
+  public void pipeSourceNotClosedAfterReadBad() throws IOException {
+    Pipe pipe = Pipe.open();
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    pipe.source().read(buffer);
+  }
+
+  public void pipeSinkNotClosedAfterWriteBad() throws IOException {
+    Pipe pipe = Pipe.open();
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    pipe.sink().write(buffer);
+  }
+
+  public void pipeNotClosedOnWriteExceptionBad() throws IOException {
+    Pipe pipe = Pipe.open();
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    pipe.sink().write(buffer);
+    pipe.source().close();
+    pipe.sink().close();
+  }
+
+  public void pipeClosedAfterWriteOk() throws IOException {
+    Pipe pipe = Pipe.open();
+    try {
+      ByteBuffer buffer = ByteBuffer.allocate(8);
+      pipe.sink().write(buffer);
+    } finally {
+      // close() may throw; still close the other channel.
+      try {
+        pipe.source().close();
+      } finally {
+        pipe.sink().close();
+      }
+    }
+  }
+
+  public void pipeTryWithResourcesOk() throws IOException {
+    Pipe pipe = Pipe.open();
+    try (Pipe.SourceChannel source = pipe.source();
+        Pipe.SinkChannel sink = pipe.sink()) {
+      ByteBuffer buffer = ByteBuffer.allocate(8);
+      sink.write(buffer);
+    }
+  }
+
+  public void pipeSourceClosedOnceOk() throws IOException {
+    Pipe pipe = Pipe.open();
+    Pipe.SourceChannel source = pipe.source();
+    try {
+      source.close();
+    } finally {
+      pipe.sink().close();
+    }
+    // source() returns the channel already closed above.
+    pipe.source();
+  }
+
+  public Pipe pipeReturnedOk() throws IOException {
+    return Pipe.open();
   }
 
   // HttpURLConnection
