@@ -88,6 +88,7 @@ codetoanalyze/c/pulse/eternal-even.c, FN_inf_rec_deep_bad, 2, MUTUAL_RECURSION_C
 codetoanalyze/c/pulse/eternal-even.c, FN_inf_rec_deep_bad, 4, MUTUAL_RECURSION_CYCLE, no_bucket, WARNING, [`FN_inf_rec_deep_bad` makes a recursive call to `FN_inf_rec_deep_bad`]
 codetoanalyze/c/pulse/eternal-even.c, inf_rec_deep_ok, 2, MUTUAL_RECURSION_CYCLE, no_bucket, WARNING, [`inf_rec_deep_ok` makes a recursive call to `inf_rec_deep_ok`]
 codetoanalyze/c/pulse/eternal-even.c, nonterm_inductive_irreducible_cfg_bad, 6, INFINITE_LOOP, no_bucket, WARNING, [in loop]
+codetoanalyze/c/pulse/eternal-list.c, FP_walk_list_may_alias_ok, 6, INFINITE_LOOP, no_bucket, WARNING, [in loop]
 codetoanalyze/c/pulse/exit_example.c, exit_example_bad, 5, NULLPTR_DEREFERENCE, no_bucket, ERROR, [is assigned to the null pointer,assigned,invalid access occurs here]
 codetoanalyze/c/pulse/fdopendir.c, fdopendirNotClosed_bad, 6, PULSE_RESOURCE_LEAK, no_bucket, ERROR, [allocation part of the trace starts here,allocated by `fopen()` here,file descriptor becomes unreachable here]
 codetoanalyze/c/pulse/fdopendir.c, fdopendirFailed_bad, 5, PULSE_RESOURCE_LEAK, no_bucket, ERROR, [allocation part of the trace starts here,allocated by `fopen()` here,file descriptor becomes unreachable here]
