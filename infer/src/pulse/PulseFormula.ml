@@ -934,30 +934,6 @@ end = struct
           ~up_to_f:formula_foreign.phi_no_prunes ~init:() ~f:(fun () v -> ((), subst v) )
         |> sat_value_exn
       in
-      (* try to imply each fact on the RHS
-
-         Checking that we imply the RHS' [term_eqs] also takes care of most of the other components
-         of the RHS as they are represented in [term_eqs]:
-
-         - [var_eqs] (because no variables in there matters except the canonical ones)
-         - [const_eqs] (inverse represented in [term_eqs])
-         - [const_eqs] (inverse represented in [term_eqs])
-         - [linear_eqs] (inverse represented in [term_eqs])
-         - [tableau] (inverse represented in [term_eqs])
-         - [interval] (inverse represented in [term_eqs])
-
-         The only missing part is [formula_foreign.atoms]. We give up on these and accept
-         unsoundness (i.e. potentially reporting FPs) because we are too incomplete on non-linear
-         reasoning to detect useful bugs. That said TODO: we could still insist on implying [atoms]
-         but we need to get rid of common incompleteness such as around trivial-ish atoms like
-         [is_int(t, _) = 1].
-
-         Note that some atoms are represented in [conditions] and we do check these, at least. *)
-      L.d_printfln_escaped "implies_atoms on the terms of the RHS from @[%a@]"
-        (Formula.pp_with_pp_var Var.pp) phi ;
-      implies_atoms phi
-        (Iter.to_seq_persistent (fun f ->
-             Formula.term_eqs_iter (fun t v -> f (Atom.Equal (t, Var v))) formula_foreign.phi ) ) ;
       (* try to imply each atom in the conditions *)
       L.d_printfln_escaped "implies_atoms on conditions" ;
       implies_atoms phi (formula_foreign.conditions |> Atom.Map.to_seq |> Seq.map fst) ;

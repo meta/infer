@@ -26,7 +26,7 @@ void simple_loop0_ok() {
     y++;
 }
 
-void FN_simple_loop0_bad() {
+void simple_loop0_bad() {
   int y = 0;
   int x = 0;
   while (y < 100)
@@ -174,7 +174,7 @@ void FN_two_nested_fst_bad(int k) {
   return r;
 }
 
-void FN_two_nested_snd_bad(int k) {
+void two_nested_snd_bad(int k) {
   int r = 0;
   for (int i = 0; i < k; i++)
     for (int j = 0; j < k; r++)
@@ -215,7 +215,7 @@ void simple_loop_ok(int x) {
     y++;
 }
 
-void FN_loop_alternating_bad(int y, int x) {
+void loop_alternating_bad(int y, int x) {
   int turn = 0;
   while (x < 100) {
     if (turn)
@@ -262,7 +262,7 @@ void simple_dowhile_ok(int y, int x) {
   } while (0);
 }
 
-void FN_simple_dowhile_bad(int y, int x) {
+void simple_dowhile_bad(int y, int x) {
   do {
     x++;
   } while (y > 0);
@@ -401,7 +401,7 @@ int incr_if_non_zero(int x, int y) {
     return x + 1;
 }
 
-void FN_incr_with_call_bad(int y) {
+void incr_with_call_bad(int y) {
   int i = 0;
   while (i < 100)
     i = incr_if_non_zero(i, y);
@@ -590,7 +590,7 @@ void benchmark_simple_cook06_ok() {
 
 /* Simple non-det benchmark for non-terminate */
 /* Inspired by cook'06 by flipping existing test benchmark_simple_ok_cook06 */
-void FN_nondet_loop_bad(int z) {
+void nondet_loop_bad(int z) {
   int x = 1;
   while (x < z)
     if (nondet())
@@ -599,7 +599,7 @@ void FN_nondet_loop_bad(int z) {
 
 /* From: AProVE: Non-termination proving for C Programs (Hensel et al. TACAS
  * 2022)*/
-void FN_hensel_tacas22_bad(int x, int y) {
+void hensel_tacas22_bad(int x, int y) {
   y = 0;
   while (x > 0) {
     x--;
@@ -648,7 +648,7 @@ void FN_loop_non_terminating_harris10_bad(int x, int d, int z) {
  * eventually make it break */
 // #include <stdlib.h>
 // int nondet() { return (rand()); }
-void FN_nondet_nonterminate_chen14_bad(int k, int i) {
+void nondet_nonterminate_chen14_bad(int k, int i) {
   if (k >= 0)
     ;
   else
