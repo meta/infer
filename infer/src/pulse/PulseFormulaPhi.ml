@@ -1122,6 +1122,8 @@ end = struct
     Var.Map.find_opt v phi.linear_eqs |> Option.bind ~f:LinArith.get_as_const
 
 
+  let get_var_as_int phi v = get_var_as_const phi v |> Option.bind ~f:Q.to_bigint
+
   let subst_target_of_term phi t =
     match Term.to_subst_target t with
     | (Term.QSubst _ | ConstantSubst _ | LinSubst _) as subst ->
@@ -1229,6 +1231,91 @@ end = struct
                     (Atom.pp_with_pp_var Var.pp) atom (Term.pp Var.pp) t1' (Term.pp Var.pp) t2' )
             ; source= __POS__ }
         else Sat (phi, new_eqs)
+
+
+  let propagate_modulo (t : Term.t) (t' : Term.t) phi =
+    match (t, t') with
+    | Mod (t1, Const q2), Const q -> (
+        Debug.p "Found modulo expression with constants %a=%a in @[%a@]@\n" (Term.pp Var.pp) t
+          (Term.pp Var.pp) t' (pp_with_pp_var Var.pp) phi ;
+        match (Q.to_bigint q2, Q.to_bigint q) with
+        | Some z2, Some z ->
+            Debug.p "and the constants are integers, try and simplify@\n" ;
+            (* try to express [t1] as [t1' + c] so we can look up if we know facts about [t1' mod
+               q2] below *)
+            let t1_as_term_plus_int =
+              match t1 with
+              | Var v1 -> (
+                (* [t1] is a variable, try to express it as [t1' + c] for some constant [c] by
+                   looking up occurrences of that variable in known linear equalities *)
+                match Var.Map.find_opt v1 phi.linear_eqs_occurrences with
+                | Some occurrences ->
+                    Var.Set.to_seq occurrences
+                    |> Seq.filter_map (fun v_occur ->
+                        let open IOption.Let_syntax in
+                        let* l1 = Var.Map.find_opt v_occur phi.linear_eqs in
+                        let* v1', c1' = LinArith.get_as_var_plus_const l1 in
+                        let* z1' = Q.to_bigint c1' in
+                        (* [v1 = v1'] should always be true since we found [l1=v1'+c1'] is the
+                           occurrences of [v1] but sanity check *)
+                        if Var.equal v1' v1 then
+                          (* doesn't matter to the modulo if we take [z1'] or [-z1'] *)
+                          Some (Term.Linear l1, z1')
+                        else None )
+                | None ->
+                    Seq.empty )
+              | _ ->
+                  Term.get_as_t_plus_int t1 |> Option.to_list |> ListLabels.to_seq
+            in
+            (* detect tautologies and contradictions *)
+            let is_tautology (t', z') =
+              let simpler_modulo_t = Term.Mod (t', Const (Q.of_bigint z2)) in
+              Debug.p "original term is equal to (%a+%a) so looking for term_eqs about %a"
+                (Term.pp Var.pp) t' Z.pp_print z' (Term.pp Var.pp) simpler_modulo_t ;
+              match get_term_eq phi simpler_modulo_t with
+              | Some v2' -> (
+                match get_var_as_int phi v2' with
+                | Some z'' ->
+                    (* [(t'+z') mod z2 = z] and [t' mod z2 = z''] so [(z'' + z') mod z2 = z]; if not
+                       then we found a contradiction *)
+                    Debug.p "found %a->%a@\n" (Term.pp Var.pp) simpler_modulo_t Z.pp_print z ;
+                    if Z.(equal ((z' + z'') mod z2) z) then Sat true
+                    else
+                      Unsat
+                        { reason=
+                            (fun () ->
+                              F.asprintf "adding %a=%a when we knew %a=%a and (%a+%a) mod %a ≠ %a"
+                                (Term.pp Var.pp) t Z.pp_print z (Term.pp Var.pp) t' Z.pp_print z
+                                Z.pp_print z' Z.pp_print z'' Z.pp_print z2 Z.pp_print z )
+                        ; source= __POS__ }
+                | None ->
+                    Debug.p "found %a->%a but not an int@\n" (Term.pp Var.pp) simpler_modulo_t
+                      Var.pp v2' ;
+                    Sat false )
+              | _ ->
+                  Debug.p "not found@\n" ;
+                  Sat false
+            in
+            let* _is_tautology =
+              Seq.fold_left
+                (fun tautology t_z ->
+                  match tautology with
+                  | Sat true | Unsat _ ->
+                      tautology
+                  | Sat false ->
+                      is_tautology t_z )
+                (Sat false) t1_as_term_plus_int
+            in
+            (* TODO: remove fact if tautology? *)
+            Sat phi
+        | _ ->
+            Sat phi )
+    | Mod _, _ ->
+        Debug.p "Found modulo but not with constants: %a=%a@\n" (Term.pp Var.pp) t (Term.pp Var.pp)
+          t' ;
+        Sat phi
+    | _ ->
+        Sat phi
 
 
   (** add [l1 = l2] to [phi.linear_eqs] and resolves consequences of that new fact
@@ -1708,8 +1795,10 @@ end = struct
                          | None ->
                              Sat (phi, new_eqs)
                        in
+                       let tx' = normalize_var_const phi tx in
+                       let* phi = propagate_modulo t tx' phi in
                        (* Now check if the new equality on [x] introduced contradictions in [t=x] or new atoms *)
-                       let atom = Atom.Equal (t, normalize_var_const phi tx) in
+                       let atom = Atom.Equal (t, tx') in
                        let* atoms_opt =
                          Atom.eval_with_normalized_terms ~is_neq_zero:(is_neq_zero phi) atom
                        in
@@ -1766,6 +1855,10 @@ end = struct
                                   ((), sub_t') ) )
                          with Unsat unsat_info -> Unsat unsat_info
                        in
+                       Debug.p "replacing t=@[%a@][%a->%a] with t'=@[%a@]@\n" (Term.pp Var.pp) t
+                         Var.pp x (Term.pp Var.pp)
+                         (Term.of_subst_target subst_target_x)
+                         (Term.pp Var.pp) t' ;
                        let phi = remove_term_eq t y phi in
                        Debug.p "phi=%a@\n" (pp_with_pp_var Var.pp) phi ;
                        match Term.get_as_var t' with
