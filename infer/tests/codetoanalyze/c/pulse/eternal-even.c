@@ -110,7 +110,7 @@ void terminate_nested_loop_ok(unsigned int x) {
 
 /* Bad: second nested loop may not terminate due to predicate being true on
  * negative integer */
-void FN_nonterm_nested_loop_bad(int x) {
+void nonterm_nested_loop_bad(int x) {
   while (x < 5) {
     x++;
     while (x < 6)
