@@ -82,7 +82,6 @@ type t =
   ; need_dynamic_type_specialization: (AbstractValue.Set.t[@yojson.opaque])
   ; transitive_info: (TransitiveInfo.t[@yojson.opaque])
   ; recursive_calls: (PulseMutualRecursion.Set.t[@yojson.opaque])
-  ; loop_header_info: (PulseLoopHeaderInfo.t[@yojson.opaque])
   ; loop_invariant_under_inference: (loop_invariant_under_inference Procdesc.IdMap.t[@yojson.opaque])
   ; unknown_values: bool
   ; skipped_calls: SkippedCalls.t }
@@ -100,7 +99,6 @@ let pp_ ~is_summary f
      ; topl
      ; tree_borrows
      ; recursive_calls
-     ; loop_header_info
      ; loop_invariant_under_inference
      ; unknown_values
      ; skipped_calls }
@@ -126,16 +124,14 @@ let pp_ ~is_summary f
      %tneed_dynamic_type_specialization=%a@;\
      transitive_info=%a@;\
      recursive_calls=%a@;\
-     loop_header_info=%a@;\
      %tunknown_values=%b@;\
      skipped_calls=%a@;\
      Topl=%a@;\
      TreeBorrows=%a@]"
     Formula.pp path_condition pp_pre_post pp_decompiler AbstractValue.Set.pp
     need_dynamic_type_specialization TransitiveInfo.pp transitive_info PulseMutualRecursion.Set.pp
-    recursive_calls PulseLoopHeaderInfo.pp loop_header_info pp_loop_invariant_under_inference
-    unknown_values SkippedCalls.pp skipped_calls PulseTopl.pp_state topl PulseTreeBorrows.pp
-    tree_borrows
+    recursive_calls pp_loop_invariant_under_inference unknown_values SkippedCalls.pp skipped_calls
+    PulseTopl.pp_state topl PulseTreeBorrows.pp tree_borrows
 
 
 let pp = pp_ ~is_summary:false
@@ -145,26 +141,6 @@ let get_tree_borrows {tree_borrows} = tree_borrows
 let set_tree_borrows tree_borrows astate = {astate with tree_borrows}
 
 let set_path_condition path_condition astate = {astate with path_condition}
-
-let init_loop_header_info id ({path_condition; loop_header_info} as astate) =
-  let loop_header_info = PulseLoopHeaderInfo.init_loop_info id loop_header_info in
-  {astate with path_condition; loop_header_info}
-
-
-let remove_loop_header_info id ({loop_header_info} as astate) =
-  let loop_header_info = PulseLoopHeaderInfo.remove_loop_info id loop_header_info in
-  {astate with loop_header_info}
-
-
-let map_loop_header_formulas ({loop_header_info} as astate) ~f =
-  let loop_header_info = PulseLoopHeaderInfo.map_formulas ~f loop_header_info in
-  {astate with loop_header_info}
-
-
-let push_loop_header_info id timestamp ({loop_header_info} as astate) =
-  let loop_header_info = PulseLoopHeaderInfo.push_loop_info id timestamp loop_header_info in
-  {astate with loop_header_info}
-
 
 let record_transitive_access location astate =
   let trace = Trace.Immediate {location; history= ValueHistory.epoch} in
@@ -181,8 +157,7 @@ let record_call_resolution ~caller callsite_loc call_kind resolution astate =
 
 
 let set_loop_invariant_under_inference header ~entry:astate_entry astate =
-  L.d_printfln "Abstract states at loop head %a:@\n  @[%a@]@\n" PulseLoopHeaderInfo.pp_id header pp
-    astate ;
+  L.d_printfln "Abstract states at loop head %a:@\n  @[%a@]@\n" Procdesc.Node.pp_id header pp astate ;
   let loop_invariant_under_inference = {previous_astate_at_header= [astate]; astate_entry} in
   { astate with
     loop_invariant_under_inference=
@@ -191,8 +166,7 @@ let set_loop_invariant_under_inference header ~entry:astate_entry astate =
 
 
 let add_loop_invariant_under_inference header astate =
-  L.d_printfln "Abstract states at loop head %a:@\n  @[%a@]@\n" PulseLoopHeaderInfo.pp_id header pp
-    astate ;
+  L.d_printfln "Abstract states at loop head %a:@\n  @[%a@]@\n" Procdesc.Node.pp_id header pp astate ;
   match Procdesc.IdMap.find_opt header astate.loop_invariant_under_inference with
   | Some ({previous_astate_at_header} as previous_loop_invariant) ->
       { astate with
@@ -202,8 +176,8 @@ let add_loop_invariant_under_inference header astate =
               previous_astate_at_header= astate :: previous_astate_at_header }
             astate.loop_invariant_under_inference }
   | None ->
-      L.internal_error "No previously-recorded invariant at loop head %a!@\n"
-        PulseLoopHeaderInfo.pp_id header ;
+      L.internal_error "No previously-recorded invariant at loop head %a!@\n" Procdesc.Node.pp_id
+        header ;
       astate
 
 
@@ -1561,7 +1535,6 @@ let empty =
   ; tree_borrows= PulseTreeBorrows.start ()
   ; transitive_info= TransitiveInfo.bottom
   ; recursive_calls= PulseMutualRecursion.Set.empty
-  ; loop_header_info= PulseLoopHeaderInfo.empty
   ; loop_invariant_under_inference= Procdesc.IdMap.empty
   ; unknown_values= false
   ; skipped_calls= SkippedCalls.empty }
@@ -1569,7 +1542,7 @@ let empty =
 
 let mk_join_state ~pre:(stack_pre, heap_pre, attrs_pre) ~post:(stack_post, heap_post, attrs_post)
     path_condition decompiler ~need_dynamic_type_specialization topl transitive_info recursive_calls
-    loop_header_info ~unknown_values skipped_calls =
+    ~unknown_values skipped_calls =
   { pre= PreDomain.update empty.pre ~stack:stack_pre ~heap:heap_pre ~attrs:attrs_pre
   ; post= PostDomain.update empty.post ~stack:stack_post ~heap:heap_post ~attrs:attrs_post
   ; path_condition
@@ -1579,7 +1552,6 @@ let mk_join_state ~pre:(stack_pre, heap_pre, attrs_pre) ~post:(stack_post, heap_
   ; tree_borrows= PulseTreeBorrows.start ()
   ; transitive_info
   ; recursive_calls
-  ; loop_header_info
   ; loop_invariant_under_inference= Procdesc.IdMap.empty
   ; unknown_values
   ; skipped_calls }
