@@ -291,8 +291,9 @@ let prune_atom ~depth atom (formula, new_eqs) =
     Formula.Normalizer.and_normalized_atoms (formula.phi, new_eqs) normalized_atoms
   in
   let conditions =
-    List.fold normalized_atoms ~init:formula.conditions ~f:(fun conditions atom ->
-        add_condition (atom, depth) conditions )
+    (* avoid adding trivially-true conditions *)
+    if List.is_empty normalized_atoms then formula.conditions
+    else add_condition (atom, depth) formula.conditions
   in
   let+ phi = Intervals.incorporate_new_eqs new_eqs phi in
   ({formula with conditions; phi}, new_eqs)

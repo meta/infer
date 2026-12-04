@@ -40,6 +40,7 @@ end:
   return;
 }
 
+// we don't report again so only the callee gets the report
 void FN_entry_point_calling_bad() {
   simple_loop0_bad();
 }
@@ -95,10 +96,9 @@ void loop_pointer_ok(int* x, int y) {
     }
 }
 
-/* pulse-inf used to find bug */
+// abstraction forgets the aliasing [x == &y] on purpose but this causes a FN here
 void FN_loop_pointer_bad(int* x, int y) {
   int* z = x;
-  // int y = 1;
   if (x == &y)
     while (y < 100) {
       y++;
@@ -114,7 +114,7 @@ end:
   return;
 }
 
-void FN_loop_conditional_bad(int y) {
+void loop_conditional_bad(int y) {
   int x = 0;
   while (y < 100)
     if (y < 50)
@@ -133,12 +133,25 @@ void loop_conditional_ok(int y) {
       y++;
 }
 
-/* pulse inf used to detect this! NEW FN */
-void FN_nested_loop_cond_bad(int y) {
+// with the current logic this would need 50 loop unrollings to detect
+void FN_nested_loop_cond50_bad(int y) {
   int x = 42;
   while (y < 100) {
     while (x <= 100) {
       if (x == 50)
+        x = 1;
+      else
+        x++;
+    }
+    y++;
+  }
+}
+
+void nested_loop_cond2_bad(int y) {
+  int x = 42;
+  while (y < 100) {
+    while (x <= 100) {
+      if (x == 2)
         x = 1;
       else
         x++;
@@ -166,7 +179,7 @@ void nested_external_ok(int y) {
   }
 }
 
-void FN_two_nested_fst_bad(int k) {
+void two_nested_fst_bad(int k) {
   int r = 0;
   for (int i = 0; i < k; r++)
     for (int j = 0; j < k; j++)
@@ -635,6 +648,8 @@ void interproc_terminating_harris10_cond_ok(int x) {
  * program */
 /* TERMINATOR unable to find bug */
 /* TREX find bug in 5sec */
+// abstraction prevents eternal from remembering "d=0"; maybe abstract
+// only variables that are written to?
 void FN_loop_non_terminating_harris10_bad(int x, int d, int z) {
   d = 0;
   z = 0;
