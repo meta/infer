@@ -36,6 +36,7 @@ import java.io.RandomAccessFile;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
@@ -45,6 +46,8 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.Pipe;
 import java.nio.channels.Selector;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -973,6 +976,86 @@ public class ResourceLeaks {
 
   public Pipe pipeReturnedOk() throws IOException {
     return Pipe.open();
+  }
+
+  // SocketChannel.open and ServerSocketChannel.open return a channel that owns a native socket
+  // until close(), and ServerSocketChannel.accept returns a fresh SocketChannel. Left unknown,
+  // Pulse never allocates them, and connect/read/configureBlocking drop them, so not closing the
+  // channel is missed.
+
+  public void socketChannelOpenNotClosedBad() throws IOException {
+    SocketChannel.open();
+  }
+
+  public void socketChannelNotClosedAfterConnectBad(InetSocketAddress address) throws IOException {
+    SocketChannel channel = SocketChannel.open();
+    channel.connect(address);
+  }
+
+  public void socketChannelNotClosedAfterReadBad(InetSocketAddress address) throws IOException {
+    SocketChannel channel = SocketChannel.open(address);
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    channel.read(buffer);
+  }
+
+  public void socketChannelNotClosedAfterConfigureBlockingBad() throws IOException {
+    SocketChannel channel = SocketChannel.open();
+    channel.configureBlocking(false);
+  }
+
+  public void socketChannelNotClosedOnWriteExceptionBad(InetSocketAddress address)
+      throws IOException {
+    SocketChannel channel = SocketChannel.open(address);
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    channel.write(buffer);
+    channel.close();
+  }
+
+  public void socketChannelClosedAfterWriteOk(InetSocketAddress address) throws IOException {
+    SocketChannel channel = SocketChannel.open(address);
+    try {
+      ByteBuffer buffer = ByteBuffer.allocate(8);
+      channel.write(buffer);
+    } finally {
+      channel.close();
+    }
+  }
+
+  public void socketChannelTryWithResourcesOk(InetSocketAddress address) throws IOException {
+    try (SocketChannel channel = SocketChannel.open()) {
+      channel.configureBlocking(true);
+      channel.connect(address);
+    }
+  }
+
+  public SocketChannel socketChannelReturnedOk(InetSocketAddress address) throws IOException {
+    return SocketChannel.open(address);
+  }
+
+  public void serverSocketChannelOpenNotClosedBad() throws IOException {
+    ServerSocketChannel.open();
+  }
+
+  public void serverSocketChannelNotClosedAfterBindBad(InetSocketAddress address)
+      throws IOException {
+    ServerSocketChannel server = ServerSocketChannel.open();
+    server.bind(address);
+  }
+
+  public void serverSocketChannelAcceptNotClosedBad(ServerSocketChannel server)
+      throws IOException {
+    server.accept();
+  }
+
+  public void serverSocketChannelBindClosedOk(InetSocketAddress address) throws IOException {
+    ServerSocketChannel server = ServerSocketChannel.open();
+    server.bind(address).close();
+  }
+
+  public void serverSocketChannelAcceptClosedOk(ServerSocketChannel server) throws IOException {
+    try (SocketChannel client = server.accept()) {
+      client.isConnected();
+    }
   }
 
   // HttpURLConnection
