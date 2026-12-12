@@ -547,6 +547,27 @@ module Resource = struct
 
   let pipe_sink_usage_modeled_throws_IOException = StringSet.of_list ["write"]
 
+  (* [java.nio.channels.SocketChannel.open] and [ServerSocketChannel.open] return a channel that
+     owns a native socket until [close], and [ServerSocketChannel.accept] returns a fresh
+     [SocketChannel]. The calls below do not close the channel. [bind], [setOption],
+     [shutdownInput] and [shutdownOutput] return the same channel and are modeled separately.
+     [configureBlocking] and [isBlocking] are declared on [AbstractSelectableChannel], so they are
+     matched on [SelectableChannel]. Left unknown, any of them makes Pulse drop the channel. *)
+  let socket_channel_usage_modeled_throws_IOException =
+    StringSet.of_list
+      ["connect"; "finishConnect"; "getLocalAddress"; "getRemoteAddress"; "read"; "write"]
+
+
+  let server_socket_channel_usage_modeled_throws_IOException = StringSet.of_list ["getLocalAddress"]
+
+  let socket_channel_usage_modeled =
+    StringSet.of_list ["isConnected"; "isConnectionPending"; "socket"; "validOps"]
+
+
+  let socket_channel_returns_receiver =
+    StringSet.of_list ["bind"; "setOption"; "shutdownInput"; "shutdownOutput"]
+
+
   (* [java.nio.channels.Pipe.open] returns a pipe whose source and sink channels each own a native
      file descriptor until [close]. [Pipe] itself is not [Closeable], so the pipe value is not the
      resource: the channels allocated here are. [source] and [sink] hand back those channels.
@@ -1327,6 +1348,59 @@ let matchers : matcher list =
     <>$ any_arg
     $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
     |> with_non_disj
+    (* [SocketChannel.open] and [ServerSocketChannel.open] return a fresh channel that owns a
+       native socket until [close], and [ServerSocketChannel.accept] returns a fresh
+       [SocketChannel]. None of them goes through a modeled constructor, so the channel was never
+       tracked (same gap as [Selector.open]). [bind], [configureBlocking], [setOption],
+       [shutdownInput] and [shutdownOutput] return the same channel. [connect], [read], [write] and
+       the other calls below do not close it either. Left unknown, any of them makes Pulse drop the
+       channel. *)
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.SocketChannel")
+    &:: "open"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.SocketChannel"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.ServerSocketChannel")
+    &:: "open"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.ServerSocketChannel"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.ServerSocketChannel")
+    &:: "accept"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.SocketChannel"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.SocketChannel")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.socket_channel_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.ServerSocketChannel")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.server_socket_channel_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv
+       (PatternMatch.Java.implements_one_of
+          ["java.nio.channels.ServerSocketChannel"; "java.nio.channels.SocketChannel"] )
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.socket_channel_returns_receiver )
+    <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.nio.channels.SocketChannel"
+    |> with_non_disj
+  ; +map_context_tenv
+       (PatternMatch.Java.implements_one_of
+          ["java.nio.channels.ServerSocketChannel"; "java.nio.channels.SocketChannel"] )
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.socket_channel_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.SelectableChannel")
+    &:: "configureBlocking" <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.nio.channels.SelectableChannel.configureBlocking"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.SelectableChannel")
+    &:: "isBlocking" <>$ any_arg $+...$--> Basic.skip |> with_non_disj
     (* [Files.newDirectoryStream] returns a fresh directory stream that holds an open directory
        handle until [close]. It does not go through a modeled constructor, so the stream was never
        tracked (same gap as the other [Files] factories, #2110). *)
