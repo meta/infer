@@ -36,12 +36,14 @@ import java.io.RandomAccessFile;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.ByteBuffer;
+import java.nio.channels.DatagramChannel;
 import java.nio.channels.FileChannel;
 import java.nio.channels.Pipe;
 import java.nio.channels.Selector;
@@ -973,6 +975,70 @@ public class ResourceLeaks {
 
   public Pipe pipeReturnedOk() throws IOException {
     return Pipe.open();
+  }
+
+  // DatagramChannel.open returns a channel that owns a native socket until close(). Left unknown,
+  // Pulse never allocates it, and connect/send/receive/configureBlocking drop it, so not closing
+  // the channel is missed.
+
+  public void datagramChannelOpenNotClosedBad() throws IOException {
+    DatagramChannel.open();
+  }
+
+  public void datagramChannelNotClosedAfterConnectBad(InetSocketAddress address) throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    channel.connect(address);
+  }
+
+  public void datagramChannelNotClosedAfterSendBad(InetSocketAddress address) throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    channel.send(buffer, address);
+  }
+
+  public void datagramChannelNotClosedAfterReceiveBad() throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    channel.receive(buffer);
+  }
+
+  public void datagramChannelNotClosedAfterConfigureBlockingBad() throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    channel.configureBlocking(false);
+  }
+
+  public void datagramChannelNotClosedOnSendExceptionBad(InetSocketAddress address)
+      throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    ByteBuffer buffer = ByteBuffer.allocate(8);
+    channel.send(buffer, address);
+    channel.close();
+  }
+
+  public void datagramChannelClosedAfterSendOk(InetSocketAddress address) throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    try {
+      ByteBuffer buffer = ByteBuffer.allocate(8);
+      channel.send(buffer, address);
+    } finally {
+      channel.close();
+    }
+  }
+
+  public void datagramChannelTryWithResourcesOk(InetSocketAddress address) throws IOException {
+    try (DatagramChannel channel = DatagramChannel.open()) {
+      channel.configureBlocking(true);
+      channel.bind(address);
+    }
+  }
+
+  public void datagramChannelBindDisconnectClosedOk(InetSocketAddress address) throws IOException {
+    DatagramChannel channel = DatagramChannel.open();
+    channel.bind(address).disconnect().close();
+  }
+
+  public DatagramChannel datagramChannelReturnedOk() throws IOException {
+    return DatagramChannel.open();
   }
 
   // HttpURLConnection
