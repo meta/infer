@@ -547,6 +547,31 @@ module Resource = struct
 
   let pipe_sink_usage_modeled_throws_IOException = StringSet.of_list ["write"]
 
+  (* [java.nio.channels.DatagramChannel.open] returns a channel that owns a native socket until
+     [close]. The calls below do not close the channel. [bind], [setOption], [disconnect] and
+     [configureBlocking] return the same channel and are modeled separately.
+     [configureBlocking] and [isBlocking] are declared on [AbstractSelectableChannel], so they are
+     matched on [SelectableChannel]. Left unknown, any of them makes Pulse drop the channel. *)
+  let datagram_channel_usage_modeled_throws_IOException =
+    StringSet.of_list
+      ["connect"; "getLocalAddress"; "getRemoteAddress"; "join"; "read"; "receive"; "send"; "write"]
+
+
+  let datagram_channel_usage_modeled =
+    StringSet.of_list
+      [ "blockingLock"
+      ; "isBlocking"
+      ; "isConnected"
+      ; "isOpen"
+      ; "isRegistered"
+      ; "keyFor"
+      ; "provider"
+      ; "socket"
+      ; "validOps" ]
+
+
+  let datagram_channel_returns_receiver = StringSet.of_list ["bind"; "disconnect"; "setOption"]
+
   (* [java.nio.channels.Pipe.open] returns a pipe whose source and sink channels each own a native
      file descriptor until [close]. [Pipe] itself is not [Closeable], so the pipe value is not the
      resource: the channels allocated here are. [source] and [sink] hand back those channels.
@@ -1327,6 +1352,37 @@ let matchers : matcher list =
     <>$ any_arg
     $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
     |> with_non_disj
+    (* [DatagramChannel.open] returns a fresh channel that owns a native socket until [close]. It
+       does not go through a modeled constructor, so the channel was never tracked (same gap as
+       [Selector.open]). [bind], [connect], [disconnect], [setOption] and [configureBlocking] return
+       the same channel. [send], [receive], [read], [write] and the other calls below do not close
+       it either. Left unknown, any of them makes Pulse drop the channel. *)
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.DatagramChannel")
+    &:: "open"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.DatagramChannel"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.DatagramChannel")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.datagram_channel_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.DatagramChannel")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.datagram_channel_returns_receiver )
+    <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.nio.channels.DatagramChannel"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.DatagramChannel")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.datagram_channel_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.SelectableChannel")
+    &:: "configureBlocking" <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.nio.channels.SelectableChannel.configureBlocking"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.SelectableChannel")
+    &:: "isBlocking" <>$ any_arg $+...$--> Basic.skip |> with_non_disj
     (* [Files.newDirectoryStream] returns a fresh directory stream that holds an open directory
        handle until [close]. It does not go through a modeled constructor, so the stream was never
        tracked (same gap as the other [Files] factories, #2110). *)
