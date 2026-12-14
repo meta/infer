@@ -12,7 +12,6 @@ jobs:
         os:
           - ubuntu-latest
           - macos-26
-          - macos-26-intel
           - windows-2025
         ocaml-compiler:
           - ocaml-variants.5.4.1+options
