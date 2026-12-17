@@ -31,6 +31,7 @@ import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.RandomAccessFile;
 import java.net.DatagramPacket;
@@ -856,6 +857,82 @@ public class ResourceLeaks {
     } finally {
       listener.close();
     }
+  }
+
+  // print, println, printf, format, append, writeBytes and checkError do not close a PrintStream.
+  // Left unknown, Pulse drops the stream as soon as one of them is called, so not closing it is
+  // missed.
+
+  public void printStreamNotClosedAfterPrintBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.print("a");
+  }
+
+  public void printStreamNotClosedAfterPrintlnBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.println("a");
+  }
+
+  public void printStreamNotClosedAfterPrintfBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.printf("%d", 1);
+  }
+
+  public void printStreamNotClosedAfterFormatBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.format("%d", 1);
+  }
+
+  public void printStreamNotClosedAfterAppendBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.append("a");
+  }
+
+  public void printStreamNotClosedAfterWriteBytesBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.writeBytes(new byte[] {1, 2, 3});
+  }
+
+  public void printStreamNotClosedAfterCheckErrorBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.checkError();
+  }
+
+  public void printStreamWrappingStreamNotClosedBad() throws IOException {
+    PrintStream stream = new PrintStream(new FileOutputStream("file.txt"));
+    stream.println("a");
+  }
+
+  public void printStreamNotClosedAfterAppendPrintlnBad() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.append("a").println("b");
+  }
+
+  public void printStreamTemporaryNotClosedBad() throws IOException {
+    new PrintStream("file.txt").println("a");
+  }
+
+  public void printStreamClosedInFinallyOk() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    try {
+      stream.println("a");
+      stream.printf("%d", 1);
+    } finally {
+      stream.close();
+    }
+  }
+
+  public void printStreamTryWithResourcesOk() throws IOException {
+    try (PrintStream stream = new PrintStream(new FileOutputStream("file.txt"))) {
+      stream.append("a").println("b");
+      stream.checkError();
+    }
+  }
+
+  public PrintStream printStreamReturnedOk() throws IOException {
+    PrintStream stream = new PrintStream("file.txt");
+    stream.print("a");
+    return stream;
   }
 
   // Selector.open returns a fresh selector that owns a native poll handle until close().
