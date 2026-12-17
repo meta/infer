@@ -593,6 +593,24 @@ module Resource = struct
 
   let datagram_channel_returns_receiver = StringSet.of_list ["bind"; "disconnect"; "setOption"]
 
+  (* [java.nio.channels.AsynchronousFileChannel.open], [AsynchronousSocketChannel.open] and
+     [AsynchronousServerSocketChannel.open] return a channel that owns a native file descriptor
+     until [close]. The calls below do not close the channel. [read], [write], [lock], [connect] and
+     [accept] report I/O failures through the returned [Future] or the completion handler, so they
+     do not throw [IOException]. [truncate], [bind], [setOption], [shutdownInput] and
+     [shutdownOutput] return the same channel and are modeled separately. Left unknown, any of
+     them makes Pulse drop the channel. *)
+  let async_channel_usage_modeled_throws_IOException =
+    StringSet.of_list ["force"; "getLocalAddress"; "getRemoteAddress"; "size"; "tryLock"]
+
+
+  let async_channel_usage_modeled =
+    StringSet.of_list ["accept"; "connect"; "isOpen"; "lock"; "read"; "write"]
+
+
+  let async_channel_returns_receiver =
+    StringSet.of_list ["bind"; "setOption"; "shutdownInput"; "shutdownOutput"; "truncate"]
+
   (* [java.nio.channels.Pipe.open] returns a pipe whose source and sink channels each own a native
      file descriptor until [close]. [Pipe] itself is not [Closeable], so the pipe value is not the
      resource: the channels allocated here are. [source] and [sink] hand back those channels.
@@ -1420,6 +1438,56 @@ let matchers : matcher list =
           ["java.nio.channels.ServerSocketChannel"; "java.nio.channels.SocketChannel"] )
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.socket_channel_usage_modeled)
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+    (* [AsynchronousFileChannel.open], [AsynchronousSocketChannel.open] and
+       [AsynchronousServerSocketChannel.open] return a fresh channel that owns a native file
+       descriptor until [close]. None of them goes through a modeled constructor, so the channel was
+       never tracked (same gap as [SocketChannel.open]). [truncate], [bind], [setOption],
+       [shutdownInput] and [shutdownOutput] return the same channel. [read], [write], [connect],
+       [accept] and the other calls below do not close it either. Left unknown, any of them makes
+       Pulse drop the channel. *)
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.AsynchronousFileChannel")
+    &:: "open"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.AsynchronousFileChannel"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.channels.AsynchronousSocketChannel")
+    &:: "open"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.AsynchronousSocketChannel"
+    |> with_non_disj
+  ; +map_context_tenv
+       (PatternMatch.Java.implements "java.nio.channels.AsynchronousServerSocketChannel")
+    &:: "open"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.channels.AsynchronousServerSocketChannel"
+    |> with_non_disj
+  ; +map_context_tenv
+       (PatternMatch.Java.implements_one_of
+          [ "java.nio.channels.AsynchronousFileChannel"
+          ; "java.nio.channels.AsynchronousServerSocketChannel"
+          ; "java.nio.channels.AsynchronousSocketChannel" ] )
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.async_channel_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv
+       (PatternMatch.Java.implements_one_of
+          [ "java.nio.channels.AsynchronousFileChannel"
+          ; "java.nio.channels.AsynchronousServerSocketChannel"
+          ; "java.nio.channels.AsynchronousSocketChannel" ] )
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.async_channel_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv
+       (PatternMatch.Java.implements_one_of
+          [ "java.nio.channels.AsynchronousFileChannel"
+          ; "java.nio.channels.AsynchronousServerSocketChannel"
+          ; "java.nio.channels.AsynchronousSocketChannel" ] )
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.async_channel_returns_receiver )
+    <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.nio.channels.AsynchronousChannel"
+    |> with_non_disj
     (* [DatagramChannel.open] returns a fresh channel that owns a native socket until [close]. It
        does not go through a modeled constructor, so the channel was never tracked (same gap as
        [Selector.open]). [bind], [connect], [disconnect], [setOption] and [configureBlocking] return
