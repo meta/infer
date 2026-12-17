@@ -376,6 +376,15 @@ module Resource = struct
     StringSet.of_list ["print"; "println"; "printf"; "format"]
 
 
+  (* [java.io.PrintStream] print/println/writeBytes/checkError do not close the stream and do not
+     throw [IOException]. Left unknown, Pulse analyzes the JDK bodies and drops the stream, so not
+     closing it is missed. [append], [printf] and [format] return the same stream. *)
+  let printstream_usage_modeled_do_not_throw =
+    StringSet.of_list ["checkError"; "print"; "println"; "writeBytes"]
+
+
+  let printstream_returns_receiver = StringSet.of_list ["append"; "format"; "printf"]
+
   (* Read-only ZipFile/JarFile accessors. They do not close the archive, and leaving them unknown
      makes Pulse drop the resource as soon as one of them is called (#2106). *)
   let zipfile_usage_modeled =
@@ -1544,6 +1553,15 @@ let matchers : matcher list =
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.Writer")
     &:: "append" <>$ capt_arg_payload $+...$--> Resource.writer_append |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.PrintStream")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.printstream_usage_modeled_do_not_throw )
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.PrintStream")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.printstream_returns_receiver)
+    <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.io.PrintStream"
+    |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.Closeable")
     &:: "close" <>$ capt_arg_payload $--> Resource.release |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "com.google.common.io.Closeables")
