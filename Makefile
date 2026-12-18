@@ -548,17 +548,32 @@ clang_setup:
 	export CXX='$(CXX)' CXXFLAGS='$(CXXFLAGS)'; \
 	export CPP='$(CPP)' LDFLAGS='$(LDFLAGS)' LIBS='$(LIBS)'; \
 	$(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) --only-check-install || { \
-	  if [ -x '$(FCP_DIR)'/clang/install/bin/clang ]; then \
-	    echo '$(TERM_INFO)*** Now building clang, this will take a while...$(TERM_RESET)' >&2; \
-	    echo '$(TERM_INFO)*** If you believe that facebook-clang-plugins/clang/install is up-to-date you can$(TERM_RESET)' >&2; \
-	    echo '$(TERM_INFO)*** interrupt the compilation (Control-C) and run this to prevent clang from being rebuilt:$(TERM_RESET)' >&2; \
-	    echo >&2 ; \
-	    echo '$(TERM_INFO)      $(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) --only-record-install$(TERM_RESET)' >&2; \
-	    echo >&2 ; \
-	    echo '$(TERM_INFO)(TIP: you can also force a clang rebuild by removing $(FCP_DIR)/clang/installed.version)$(TERM_RESET)' >&2; \
-	    echo >&2 ; \
+	  if [ '$(USER_LLVM)' = 'yes' ]; then \
+	    LLVM_BIN_DIR=$$(dirname "$(LLVM_CONFIG)"); \
+	    if [ -x "$$LLVM_BIN_DIR/clang" ]; then \
+	      echo '$(TERM_INFO)*** USER_LLVM=yes: using system LLVM at $(LLVM_CONFIG), skipping LLVM source build$(TERM_RESET)' >&2; \
+	      mkdir -p $(FCP_DIR)/clang/install; \
+	      for item in $$(dirname $$LLVM_BIN_DIR)/*; do \
+	        ln -sfn "$$item" "$(FCP_DIR)/clang/install/$$(basename $$item)"; \
+	      done; \
+	      $(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) --only-record-install; \
+	    else \
+	      echo '$(TERM_INFO)*** USER_LLVM=yes but no clang found next to $(LLVM_CONFIG), falling back to source build$(TERM_RESET)' >&2; \
+	      $(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) $(FCP_COMPILE_ARGS); \
+	    fi; \
+	  else \
+	    if [ -x '$(FCP_DIR)'/clang/install/bin/clang ]; then \
+	      echo '$(TERM_INFO)*** Now building clang, this will take a while...$(TERM_RESET)' >&2; \
+	      echo '$(TERM_INFO)*** If you believe that facebook-clang-plugins/clang/install is up-to-date you can$(TERM_RESET)' >&2; \
+	      echo '$(TERM_INFO)*** interrupt the compilation (Control-C) and run this to prevent clang from being rebuilt:$(TERM_RESET)' >&2; \
+	      echo >&2 ; \
+	      echo '$(TERM_INFO)      $(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) --only-record-install$(TERM_RESET)' >&2; \
+	      echo >&2 ; \
+	      echo '$(TERM_INFO)(TIP: you can also force a clang rebuild by removing $(FCP_DIR)/clang/installed.version)$(TERM_RESET)' >&2; \
+	      echo >&2 ; \
+	    fi; \
+	    $(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) $(FCP_COMPILE_ARGS); \
 	  fi; \
-	  $(FCP_DIR)/clang/$(PLUGIN_SETUP_SCRIPT) $(FCP_COMPILE_ARGS); \
 	}
 ifeq ($(BUILD_SWIFT_ANALYZERS), yes)
 #	we need to add our LLVM distribution to opam's sandbox using OPAM_USER_PATH_RO. This doesn't

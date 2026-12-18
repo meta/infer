@@ -54,10 +54,19 @@ AS_IF([test "x$CLANG_INCLUDES" = "x"], [
   CLANG_INCLUDES="$CLANG_PREFIX/include"
 ])
 
-AC_ARG_VAR([LLVM_CONFIG], [which llvm-config to use to build the LLVM frontend (defaults=$CLANG_PREFIX/bin/llvm-config)])
+AC_ARG_VAR([LLVM_CONFIG], [which llvm-config to use to build the LLVM frontend (defaults to llvm-config on PATH if found, else $CLANG_PREFIX/bin/llvm-config)])
 USER_LLVM=no
 AS_IF([test "x$LLVM_CONFIG" = "x"], [
-  LLVM_CONFIG="$CLANG_PREFIX"/bin/llvm-config
+  dnl No LLVM_CONFIG given: look for llvm-config on the PATH (e.g. from Homebrew llvm@21).
+  dnl Using a system LLVM avoids building all of LLVM from source, which takes a long time.
+  AC_CHECK_TOOL([FOUND_LLVM_CONFIG], [llvm-config], [no])
+  AS_IF([test "x$FOUND_LLVM_CONFIG" != "xno"], [
+    dnl Resolve to an absolute path so the Makefile can find clang next to it
+    LLVM_CONFIG=`command -v "$FOUND_LLVM_CONFIG"`
+    USER_LLVM=yes
+  ], [
+    LLVM_CONFIG="$CLANG_PREFIX"/bin/llvm-config
+  ])
 ], [
   USER_LLVM=yes
 ])

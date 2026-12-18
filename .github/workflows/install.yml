@@ -79,14 +79,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-21 llvm-21 llvm-21-dev libmpfr-dev libsqlite3-dev ninja-build
           sudo apt-get clean
-          echo "USER_LLVM=yes" >> $GITHUB_ENV
           echo "LLVM_CONFIG=/usr/lib/llvm-21/bin/llvm-config" >> $GITHUB_ENV
 
       - name: Install Required Brew Packages for MacOS
         if: runner.os == 'macOS'
         run: |
           brew install automake jq ninja pkg-config lzlib zlib coreutils llvm@21
-          echo "USER_LLVM=yes" >> $GITHUB_ENV
           echo "LLVM_CONFIG=$(brew --prefix llvm@21)/bin/llvm-config" >> $GITHUB_ENV
 
       - name: Setup Java SDK
