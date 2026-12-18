@@ -620,6 +620,7 @@ module Resource = struct
   let async_channel_returns_receiver =
     StringSet.of_list ["bind"; "setOption"; "shutdownInput"; "shutdownOutput"; "truncate"]
 
+
   (* [java.nio.channels.Pipe.open] returns a pipe whose source and sink channels each own a native
      file descriptor until [close]. [Pipe] itself is not [Closeable], so the pipe value is not the
      resource: the channels allocated here are. [source] and [sink] hand back those channels.
@@ -1492,8 +1493,7 @@ let matchers : matcher list =
           [ "java.nio.channels.AsynchronousFileChannel"
           ; "java.nio.channels.AsynchronousServerSocketChannel"
           ; "java.nio.channels.AsynchronousSocketChannel" ] )
-    &::+ (fun _ proc_name_str ->
-    StringSet.mem proc_name_str Resource.async_channel_returns_receiver )
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.async_channel_returns_receiver)
     <>$ capt_arg_payload
     $+...$--> Basic.id_first_arg ~desc:"java.nio.channels.AsynchronousChannel"
     |> with_non_disj
