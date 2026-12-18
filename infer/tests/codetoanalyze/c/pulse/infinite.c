@@ -40,7 +40,8 @@ end:
   return;
 }
 
-void entry_point_calling_bad() {
+// we don't report again so only the callee gets the report
+void FN_entry_point_calling_bad() {
   simple_loop0_bad();
 }
 
@@ -95,10 +96,9 @@ void loop_pointer_ok(int* x, int y) {
     }
 }
 
-/* pulse-inf used to find bug */
+// abstraction forgets the aliasing [x == &y] on purpose but this causes a FN here
 void FN_loop_pointer_bad(int* x, int y) {
   int* z = x;
-  // int y = 1;
   if (x == &y)
     while (y < 100) {
       y++;
@@ -133,12 +133,25 @@ void loop_conditional_ok(int y) {
       y++;
 }
 
-/* pulse inf used to detect this! NEW FN */
-void FN_nested_loop_cond_bad(int y) {
+// with the current logic this would need 50 loop unrollings to detect
+void FN_nested_loop_cond50_bad(int y) {
   int x = 42;
   while (y < 100) {
     while (x <= 100) {
       if (x == 50)
+        x = 1;
+      else
+        x++;
+    }
+    y++;
+  }
+}
+
+void nested_loop_cond2_bad(int y) {
+  int x = 42;
+  while (y < 100) {
+    while (x <= 100) {
+      if (x == 2)
         x = 1;
       else
         x++;
@@ -166,7 +179,7 @@ void nested_external_ok(int y) {
   }
 }
 
-void FN_two_nested_fst_bad(int k) {
+void two_nested_fst_bad(int k) {
   int r = 0;
   for (int i = 0; i < k; r++)
     for (int j = 0; j < k; j++)
@@ -215,7 +228,7 @@ void simple_loop_ok(int x) {
     y++;
 }
 
-void FN_loop_alternating_bad(int y, int x) {
+void loop_alternating_bad(int y, int x) {
   int turn = 0;
   while (x < 100) {
     if (turn)
@@ -382,7 +395,7 @@ void loop_with_return_var3_ok(int y) {
       y++;
 }
 
-void FN_while_ge_bad() {
+void while_ge_bad() {
   int i = 0;
   while ((i >= 0) == 1)
     i++;
@@ -503,7 +516,7 @@ int Ack(int x, int y) {
 #include <stdlib.h>
 
 int nondet() { return (rand()); }
-int benchmark_nondet_cook06_ok() {
+int benchmark_nondet_cook06_bad() {
   int x = nondet();
   int y = nondet();
 
@@ -523,6 +536,8 @@ int benchmark_nondet_cook06_ok() {
           p = &x;
         }
         if (!b) {
+          // infinite loop: if we get here then we will take this path
+          // forever since b never changes and k keeps doing k--; k++.
           k++;
         }
       }
@@ -590,8 +605,7 @@ void benchmark_simple_cook06_ok() {
 
 /* Simple non-det benchmark for non-terminate */
 /* Inspired by cook'06 by flipping existing test benchmark_simple_ok_cook06 */
-/* pulse-inf: works good! flag the bug */
-void FN_nondet_loop_bad(int z) {
+void nondet_loop_bad(int z) {
   int x = 1;
   while (x < z)
     if (nondet())
@@ -634,7 +648,8 @@ void interproc_terminating_harris10_cond_ok(int x) {
  * program */
 /* TERMINATOR unable to find bug */
 /* TREX find bug in 5sec */
-/* pulse-inf: used to detect the bug! */
+// abstraction prevents eternal from remembering "d=0"; maybe abstract
+// only variables that are written to?
 void FN_loop_non_terminating_harris10_bad(int x, int d, int z) {
   d = 0;
   z = 0;
@@ -646,12 +661,11 @@ void FN_loop_non_terminating_harris10_bad(int x, int d, int z) {
 
 /*** Chen et al. TACAS 2014 */
 // TNT proves non-termination with non determinism
-/* Pulse-inf: works good (also flag the bug) */
 /* TO me: there is no bug here! problem in chen14 paper - the nondet() should
  * eventually make it break */
 // #include <stdlib.h>
 // int nondet() { return (rand()); }
-void FN_nondet_nonterminate_chen14_bad(int k, int i) {
+void nondet_nonterminate_chen14_bad(int k, int i) {
   if (k >= 0)
     ;
   else
@@ -675,9 +689,8 @@ void FN_nestedloop2_chen14_bad(int k, int j) {
   }
 }
 
-/* pulse-inf used to find bug - Now FN */
 // TNT proves non-termination
-void FN_nestedloop_chen14_bad(int i) {
+void nestedloop_chen14_bad(int i) {
   if (i == 10) {
     while (i > 0) {
       i = i - 1;
@@ -765,6 +778,7 @@ void bitshift_right_loop_ok(int i) {
 }
 
 // Simple bitshift test - will terminate as i will eventually reach 0
+// technically UB...
 void FP_bitshift_left_loop_ok(int i) {
   while (i)
     i = i << 1;
@@ -778,7 +792,6 @@ void bitshift_loop_ok(unsigned int i) {
 
 // Iterate over an array using a bitshift to compute array index leading to a
 // non-termination
-/* Pulse-inf: false negative. Unable to reason about bitshift */
 void iterate_bitshift_bad(int array[256]) {
   unsigned int i = 1;
   while (i != 0) {
@@ -861,7 +874,6 @@ void simple_loop_equal_bad() {
 
 int compute_increment(int k) { return (k % 2 ? 1 : 0); }
 
-/* Pulse-Inf: OK! Find bug */
 void FN_loop_fcall_add_inductive_bad() {
   int i;
   int incr;
@@ -876,7 +888,7 @@ void allocate_all_in_array_ok(int* array[]) {
 }
 
 /* Infinite Goto in loop */
-void FN_goto_in_loop_bad() {
+void goto_in_loop_bad() {
   int i = 0;
 
   while (i < 10) {
@@ -978,7 +990,7 @@ void no_incr_first_iterations_interproc_ok() {
   }
 }
 
-void FP_string_ok(const char* name) {
+void string_ok(const char* name) {
   unsigned hash = 31L;
   const char* ptr;
 

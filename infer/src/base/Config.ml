@@ -2416,6 +2416,18 @@ and pulse_default_taint_config =
      to the ones given with $(b,--pulse-taint-config)."
 
 
+and pulse_eternal =
+  CLOpt.mk_bool ~long:"pulse-eternal"
+    ~in_help:InferCommand.[(Analyze, manual_pulse)]
+    "[EXPERIMENTAL] latest iteration of the non-termination loop prover based on the UNTER \
+     under-approximate theory"
+
+
+and pulse_experimental_track_all_unknown_calls =
+  CLOpt.mk_bool ~long:"pulse-experimental-track-all-unknown-calls" ~default:false
+    "Mark results of unknown calls with a [ReturnedFromUnknown] attribute in all situations."
+
+
 and pulse_final_types_are_exact =
   CLOpt.mk_bool ~long:"pulse-final-types-are-exact" ~default:true
     "Make Pulse understand that final types are exact (i.e. static type is equal to the exact \
@@ -2430,29 +2442,6 @@ and pulse_force_continue =
      that if the callee had latent issues, those keep being surfaced, as appropriate.) Activating \
      this option will increase the coverage of code that is analyzed, but may introduce false \
      positives."
-
-
-and pulse_eternal, pulse_experimental_infinite_loop_checker =
-  let pulse_experimental_infinite_loop_checker =
-    CLOpt.mk_bool ~long:"pulse-experimental-infinite-loop-checker" ~default:false
-      "Enable the INFINITE_LOOP checker during analysis phase. This is a temporary flag in order \
-       to strictly gate this experimental checker. You may also need to activate reporting if \
-       needed"
-  in
-  let pulse_eternal =
-    CLOpt.mk_bool_group ~long:"pulse-eternal"
-      ~in_help:InferCommand.[(Analyze, manual_pulse)]
-      "[EXPERIMENTAL] latest iteration of the non-termination loop prover based on the UNTER \
-       under-approximate theory"
-      [pulse_experimental_infinite_loop_checker]
-      []
-  in
-  (pulse_eternal, pulse_experimental_infinite_loop_checker)
-
-
-and pulse_experimental_track_all_unknown_calls =
-  CLOpt.mk_bool ~long:"pulse-experimental-track-all-unknown-calls" ~default:false
-    "Mark results of unknown calls with a [ReturnedFromUnknown] attribute in all situations."
 
 
 and pulse_havoc_arguments =
@@ -4666,15 +4655,13 @@ and pulse_cut_to_one_path_procedures_pattern =
   Option.map ~f:Str.regexp !pulse_cut_to_one_path_procedures_pattern
 
 
+and pulse_eternal = !pulse_eternal
+
+and pulse_experimental_track_all_unknown_calls = !pulse_experimental_track_all_unknown_calls
+
 and pulse_final_types_are_exact = !pulse_final_types_are_exact
 
 and pulse_force_continue = !pulse_force_continue
-
-and pulse_eternal = !pulse_eternal
-
-and pulse_experimental_infinite_loop_checker = !pulse_experimental_infinite_loop_checker
-
-and pulse_experimental_track_all_unknown_calls = !pulse_experimental_track_all_unknown_calls
 
 and pulse_havoc_arguments = !pulse_havoc_arguments
 

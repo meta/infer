@@ -65,7 +65,7 @@ void nonterm_is_not_even_call_bad(unsigned int x) {
 }
 
 /* OK: event toggle will make the loop break */
-void FP_terminate_is_even_toggle_ok(unsigned int x) {
+void terminate_is_even_toggle_ok(unsigned int x) {
   int toggle = 1;
   while ((x % 2) == 0)
     if (toggle) {
@@ -274,7 +274,7 @@ void FN_ossl_mod_arith_toy_bad(int p, int b, int e) {
 }
 
 /* Bad: Input for which function may not terminate: x = 9 */
-void FN_nonterm_inductive_irreducible_cfg_bad(int x) {
+void nonterm_inductive_irreducible_cfg_bad(int x) {
   while (x != 0) {
   restart:
     x++;

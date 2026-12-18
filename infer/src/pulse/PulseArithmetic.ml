@@ -14,10 +14,6 @@ let map_path_condition_common ~f astate =
   let open SatUnsat.Import in
   let* phi, new_eqs = f astate.AbductiveDomain.path_condition in
   let astate = AbductiveDomain.set_path_condition phi astate in
-  let astate =
-    AbductiveDomain.map_loop_header_formulas astate ~f:(fun phi ->
-        match f phi with Sat (phi, _) -> phi | Unsat _ -> phi )
-  in
   let+ result =
     AbductiveDomain.incorporate_new_eqs new_eqs astate >>| AccessResult.of_abductive_result
   in
@@ -82,9 +78,8 @@ let eval_unop ret unop v astate =
       Formula.and_equal_unop ret unop (AbstractValueOperand v) phi )
 
 
-let prune_binop ?depth ~negated binop ?ifkind:(need_atom = false) lhs rhs astate =
-  map_path_condition astate ~f:(fun phi ->
-      Formula.prune_binop ?depth ~negated binop ~need_atom lhs rhs phi )
+let prune_binop ?depth ~negated binop lhs rhs astate =
+  map_path_condition astate ~f:(fun phi -> Formula.prune_binop ?depth ~negated binop lhs rhs phi)
 
 
 let and_equal_string_concat ret lhs rhs astate =

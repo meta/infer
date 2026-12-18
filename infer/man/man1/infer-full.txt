@@ -3243,12 +3243,6 @@ INTERNAL OPTIONS
        --pulse-cut-to-one-path-procedures-pattern-reset
            Cancel the effect of --pulse-cut-to-one-path-procedures-pattern.
 
-       --pulse-experimental-infinite-loop-checker
-           Activates: Enable the INFINITE_LOOP checker during analysis phase.
-           This is a temporary flag in order to strictly gate this
-           experimental checker. You may also need to activate reporting if
-           needed (Conversely: --no-pulse-experimental-infinite-loop-checker)
-
        --pulse-experimental-track-all-unknown-calls
            Activates: Mark results of unknown calls with a
            [ReturnedFromUnknown] attribute in all situations. (Conversely:
@@ -3790,12 +3784,12 @@ INTERNAL OPTIONS
        --tree-sitter-preprocessor-reset
            Cancel the effect of --tree-sitter-preprocessor.
 
-       --unix-fork
-           Activates: Use the fork(2) system call to spawn sub-processes.
+       --no-unix-fork
+           Deactivates: Use the fork(2) system call to spawn sub-processes.
            Otherwise use the equivalent of fork(2) followed by exec(3) --
            which is usually slower, but is available on all OSes. Defaults to
            false on macOS and Windows where fork without exec is unsafe.
-           (Conversely: --no-unix-fork)
+           (Conversely: --unix-fork)
 
        --version-vcs
            Print version control system commit and exit

@@ -82,15 +82,11 @@ type t =
   ; need_dynamic_type_specialization: (AbstractValue.Set.t[@yojson.opaque])
   ; transitive_info: (TransitiveInfo.t[@yojson.opaque])
   ; recursive_calls: (PulseMutualRecursion.Set.t[@yojson.opaque])
-  ; loop_header_info: (PulseLoopHeaderInfo.t[@yojson.opaque])
-  ; loop_invariant_under_inference: (loop_invariant_under_inference option[@yojson.opaque])
+  ; loop_invariant_under_inference: (loop_invariant_under_inference Procdesc.IdMap.t[@yojson.opaque])
   ; unknown_values: bool
   ; skipped_calls: SkippedCalls.t }
 
-and loop_invariant_under_inference =
-  { header: (Procdesc.Node.id[@yojson.opaque])
-  ; previous_astate_at_header: t list
-  ; astate_entry: t option }
+and loop_invariant_under_inference = {previous_astate_at_header: t list; astate_entry: t}
 [@@deriving compare, equal, yojson_of]
 
 let pp_ ~is_summary f
@@ -103,7 +99,6 @@ let pp_ ~is_summary f
      ; topl
      ; tree_borrows
      ; recursive_calls
-     ; loop_header_info
      ; loop_invariant_under_inference
      ; unknown_values
      ; skipped_calls }
@@ -118,9 +113,10 @@ let pp_ ~is_summary f
     else F.fprintf f "%a@;PRE=[%a]" PostDomain.pp post PreDomain.pp pre
   in
   let pp_loop_invariant_under_inference fmt =
-    Option.iter loop_invariant_under_inference ~f:(fun {header} ->
-        F.fprintf fmt "     loop_invariant_under_inference= header node %a@;" Procdesc.Node.pp_id
-          header )
+    F.fprintf fmt "loop_invariant_under_inference= %a@;"
+      (Procdesc.IdMap.pp ~pp_value:(fun fmt {previous_astate_at_header; astate_entry= _} ->
+           F.fprintf fmt "@[{%d previous astates}@]" (List.length previous_astate_at_header) ) )
+      loop_invariant_under_inference
   in
   F.fprintf f
     "@[<v>%a@;\
@@ -128,16 +124,14 @@ let pp_ ~is_summary f
      %tneed_dynamic_type_specialization=%a@;\
      transitive_info=%a@;\
      recursive_calls=%a@;\
-     loop_header_info=%a@;\
      %tunknown_values=%b@;\
      skipped_calls=%a@;\
      Topl=%a@;\
      TreeBorrows=%a@]"
     Formula.pp path_condition pp_pre_post pp_decompiler AbstractValue.Set.pp
     need_dynamic_type_specialization TransitiveInfo.pp transitive_info PulseMutualRecursion.Set.pp
-    recursive_calls PulseLoopHeaderInfo.pp loop_header_info pp_loop_invariant_under_inference
-    unknown_values SkippedCalls.pp skipped_calls PulseTopl.pp_state topl PulseTreeBorrows.pp
-    tree_borrows
+    recursive_calls pp_loop_invariant_under_inference unknown_values SkippedCalls.pp skipped_calls
+    PulseTopl.pp_state topl PulseTreeBorrows.pp tree_borrows
 
 
 let pp = pp_ ~is_summary:false
@@ -147,26 +141,6 @@ let get_tree_borrows {tree_borrows} = tree_borrows
 let set_tree_borrows tree_borrows astate = {astate with tree_borrows}
 
 let set_path_condition path_condition astate = {astate with path_condition}
-
-let init_loop_header_info id ({path_condition; loop_header_info} as astate) =
-  let loop_header_info = PulseLoopHeaderInfo.init_loop_info id loop_header_info in
-  {astate with path_condition; loop_header_info}
-
-
-let remove_loop_header_info id ({loop_header_info} as astate) =
-  let loop_header_info = PulseLoopHeaderInfo.remove_loop_info id loop_header_info in
-  {astate with loop_header_info}
-
-
-let map_loop_header_formulas ({loop_header_info} as astate) ~f =
-  let loop_header_info = PulseLoopHeaderInfo.map_formulas ~f loop_header_info in
-  {astate with loop_header_info}
-
-
-let push_loop_header_info id timestamp ({loop_header_info} as astate) =
-  let loop_header_info = PulseLoopHeaderInfo.push_loop_info id timestamp loop_header_info in
-  {astate with loop_header_info}
-
 
 let record_transitive_access location astate =
   let trace = Trace.Immediate {location; history= ValueHistory.epoch} in
@@ -182,26 +156,33 @@ let record_call_resolution ~caller callsite_loc call_kind resolution astate =
   {astate with transitive_info}
 
 
-let enable_multiple_astates_pre_header = false
-
-let add_loop_invariant_under_inference header ~entry:astate_entry astate =
+let set_loop_invariant_under_inference header ~entry:astate_entry astate =
   L.d_printfln "Abstract states at loop head %a:@\n  @[%a@]@\n" Procdesc.Node.pp_id header pp astate ;
-  if Option.is_none astate.loop_invariant_under_inference || enable_multiple_astates_pre_header then
-    let ({previous_astate_at_header} as previous_loop_invariant) =
-      Option.value astate.loop_invariant_under_inference
-        ~default:{previous_astate_at_header= []; astate_entry; header}
-    in
-    { astate with
-      loop_invariant_under_inference=
-        Some
-          { previous_loop_invariant with
-            previous_astate_at_header= astate :: previous_astate_at_header } }
-  else astate
+  let loop_invariant_under_inference = {previous_astate_at_header= [astate]; astate_entry} in
+  { astate with
+    loop_invariant_under_inference=
+      Procdesc.IdMap.add header loop_invariant_under_inference astate.loop_invariant_under_inference
+  }
 
 
-let get_loop_invariant_under_inference id {loop_invariant_under_inference= opt} =
-  Option.bind opt ~f:(fun ({header} as invariant) ->
-      if Procdesc.Node.equal_id id header then Some invariant else None )
+let add_loop_invariant_under_inference header astate =
+  L.d_printfln "Abstract states at loop head %a:@\n  @[%a@]@\n" Procdesc.Node.pp_id header pp astate ;
+  match Procdesc.IdMap.find_opt header astate.loop_invariant_under_inference with
+  | Some ({previous_astate_at_header} as previous_loop_invariant) ->
+      { astate with
+        loop_invariant_under_inference=
+          Procdesc.IdMap.add header
+            { previous_loop_invariant with
+              previous_astate_at_header= astate :: previous_astate_at_header }
+            astate.loop_invariant_under_inference }
+  | None ->
+      L.internal_error "No previously-recorded invariant at loop head %a!@\n" Procdesc.Node.pp_id
+        header ;
+      astate
+
+
+let get_loop_invariant_under_inference header astate =
+  Procdesc.IdMap.find_opt header astate.loop_invariant_under_inference
 
 
 let map_decompiler astate ~f = {astate with decompiler= f astate.decompiler}
@@ -1554,15 +1535,14 @@ let empty =
   ; tree_borrows= PulseTreeBorrows.start ()
   ; transitive_info= TransitiveInfo.bottom
   ; recursive_calls= PulseMutualRecursion.Set.empty
-  ; loop_header_info= PulseLoopHeaderInfo.empty
-  ; loop_invariant_under_inference= None
+  ; loop_invariant_under_inference= Procdesc.IdMap.empty
   ; unknown_values= false
   ; skipped_calls= SkippedCalls.empty }
 
 
 let mk_join_state ~pre:(stack_pre, heap_pre, attrs_pre) ~post:(stack_post, heap_post, attrs_post)
     path_condition decompiler ~need_dynamic_type_specialization topl transitive_info recursive_calls
-    loop_header_info ~unknown_values skipped_calls =
+    ~unknown_values skipped_calls =
   { pre= PreDomain.update empty.pre ~stack:stack_pre ~heap:heap_pre ~attrs:attrs_pre
   ; post= PostDomain.update empty.post ~stack:stack_post ~heap:heap_post ~attrs:attrs_post
   ; path_condition
@@ -1572,8 +1552,7 @@ let mk_join_state ~pre:(stack_pre, heap_pre, attrs_pre) ~post:(stack_post, heap_
   ; tree_borrows= PulseTreeBorrows.start ()
   ; transitive_info
   ; recursive_calls
-  ; loop_header_info
-  ; loop_invariant_under_inference= None
+  ; loop_invariant_under_inference= Procdesc.IdMap.empty
   ; unknown_values
   ; skipped_calls }
 

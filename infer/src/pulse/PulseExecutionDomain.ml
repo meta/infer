@@ -178,8 +178,8 @@ let exceptional_to_normal : t -> t = function
 
 
 let is_active_loop = function
-  | ContinueProgram {AbductiveDomain.loop_invariant_under_inference= Some {header}} ->
-      Some header
+  | ContinueProgram {AbductiveDomain.loop_invariant_under_inference} ->
+      Procdesc.IdMap.min_binding_opt loop_invariant_under_inference |> Option.map ~f:fst
   | _ ->
       None
 
