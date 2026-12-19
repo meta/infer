@@ -309,6 +309,59 @@ module Resource = struct
 
   let inputstream_resource_usage_modeled_do_not_throws = StringSet.of_list ["mark"; "markSupported"]
 
+  (* [java.io.ObjectInputStream] and [java.io.ObjectOutputStream] read/write methods do not close
+     the stream and may throw [IOException]. Left unknown, any of them makes Pulse drop the stream,
+     so forgetting [close] or leaking when a read/write throws is missed.
+     [getObjectInputFilter] and [setObjectInputFilter] do not throw checked exceptions. *)
+  let object_input_stream_usage_modeled_throws_IOException =
+    StringSet.of_list
+      [ "defaultReadObject"
+      ; "readBoolean"
+      ; "readByte"
+      ; "readChar"
+      ; "readDouble"
+      ; "readFields"
+      ; "readFloat"
+      ; "readFully"
+      ; "readInt"
+      ; "readLine"
+      ; "readLong"
+      ; "readObject"
+      ; "readShort"
+      ; "readUTF"
+      ; "readUnshared"
+      ; "readUnsignedByte"
+      ; "readUnsignedShort"
+      ; "registerValidation"
+      ; "skipBytes" ]
+
+
+  let object_input_stream_usage_modeled =
+    StringSet.of_list ["getObjectInputFilter"; "setObjectInputFilter"]
+
+
+  let object_output_stream_usage_modeled_throws_IOException =
+    StringSet.of_list
+      [ "defaultWriteObject"
+      ; "putFields"
+      ; "reset"
+      ; "useProtocolVersion"
+      ; "writeBoolean"
+      ; "writeByte"
+      ; "writeBytes"
+      ; "writeChar"
+      ; "writeChars"
+      ; "writeDouble"
+      ; "writeFields"
+      ; "writeFloat"
+      ; "writeInt"
+      ; "writeLong"
+      ; "writeObject"
+      ; "writeShort"
+      ; "writeUTF"
+      ; "writeUnshared" ]
+
+
   let reader_resource_usage_modeled_throws_IOException =
     StringSet.of_list ["read"; "ready"; "reset"; "skip"]
 
@@ -1595,6 +1648,22 @@ let matchers : matcher list =
     &::+ (fun _ proc_name_str ->
     StringSet.mem proc_name_str Resource.inputstream_resource_usage_modeled_do_not_throws )
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.ObjectInputStream")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.object_input_stream_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.ObjectInputStream")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.object_input_stream_usage_modeled )
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.ObjectOutputStream")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.object_output_stream_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.BufferedReader")
     &:: "readLine" <>$ any_arg $+...$--> Resource.read_line |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.File")
