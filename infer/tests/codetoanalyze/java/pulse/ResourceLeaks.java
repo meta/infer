@@ -561,6 +561,65 @@ public class ResourceLeaks {
     }
   }
 
+  public Object objectInputStreamNotClosedAfterReadObjectBad(InputStream in)
+      throws IOException, ClassNotFoundException {
+    ObjectInputStream oin = new ObjectInputStream(in);
+    return oin.readObject();
+  }
+
+  public void objectInputStreamNotClosedOnReadObjectExceptionBad(InputStream in)
+      throws ClassNotFoundException {
+    ObjectInputStream oin;
+    try {
+      oin = new ObjectInputStream(in);
+      oin.readObject();
+      oin.close();
+    } catch (IOException e) {
+    }
+  }
+
+  public int objectInputStreamNotClosedAfterReadIntBad(InputStream in) throws IOException {
+    ObjectInputStream oin = new ObjectInputStream(in);
+    return oin.readInt();
+  }
+
+  public Object objectInputStreamReadObjectClosedOk(InputStream in)
+      throws IOException, ClassNotFoundException {
+    try (ObjectInputStream oin = new ObjectInputStream(in)) {
+      oin.readInt();
+      return oin.readObject();
+    }
+  }
+
+  public void objectOutputStreamNotClosedAfterWriteObjectBad(OutputStream out, Object obj)
+      throws IOException {
+    ObjectOutputStream oout = new ObjectOutputStream(out);
+    oout.writeObject(obj);
+  }
+
+  public void objectOutputStreamNotClosedOnWriteObjectExceptionBad(OutputStream out, Object obj) {
+    ObjectOutputStream oout;
+    try {
+      oout = new ObjectOutputStream(out);
+      oout.writeObject(obj);
+      oout.close();
+    } catch (IOException e) {
+    }
+  }
+
+  public void objectOutputStreamNotClosedAfterWriteUTFBad(OutputStream out) throws IOException {
+    ObjectOutputStream oout = new ObjectOutputStream(out);
+    oout.writeUTF("hello");
+  }
+
+  public void objectOutputStreamWriteObjectClosedOk(OutputStream out, Object obj)
+      throws IOException {
+    try (ObjectOutputStream oout = new ObjectOutputStream(out)) {
+      oout.writeUTF("hello");
+      oout.writeObject(obj);
+    }
+  }
+
   // JarInputStream tests
 
   public static void jarInputStreamNoLeakOk() throws IOException {
