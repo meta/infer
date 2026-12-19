@@ -674,6 +674,25 @@ module Resource = struct
     StringSet.of_list ["bind"; "setOption"; "shutdownInput"; "shutdownOutput"; "truncate"]
 
 
+  (* [java.nio.file.FileSystems.newFileSystem] returns a fresh [FileSystem] that owns native
+     resources (such as an open ZIP/JAR file handle) until [close], and
+     [FileSystem.newWatchService] returns a [WatchService] that owns a native watch descriptor
+     until [close]. The accessors below do not close the filesystem and do not throw checked
+     exceptions. Left unknown, any of them makes Pulse drop the filesystem. *)
+  let filesystem_usage_modeled =
+    StringSet.of_list
+      [ "getFileStores"
+      ; "getPath"
+      ; "getPathMatcher"
+      ; "getRootDirectories"
+      ; "getSeparator"
+      ; "getUserPrincipalLookupService"
+      ; "isOpen"
+      ; "isReadOnly"
+      ; "provider"
+      ; "supportedFileAttributeViews" ]
+
+
   (* [java.nio.channels.Pipe.open] returns a pipe whose source and sink channels each own a native
      file descriptor until [close]. [Pipe] itself is not [Closeable], so the pipe value is not the
      resource: the channels allocated here are. [source] and [sink] hand back those channels.
@@ -1588,6 +1607,34 @@ let matchers : matcher list =
     &:: "newDirectoryStream"
     <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
             "java.nio.file.DirectoryStream"
+    |> with_non_disj
+    (* [FileSystems.newFileSystem] returns a fresh [FileSystem] (e.g. a ZIP filesystem) that owns
+       native handles until [close], and [FileSystem.newWatchService] returns a [WatchService] that
+       owns a native OS watch descriptor until [close]. Neither goes through a modeled constructor,
+       so Pulse never tracked them. [FileSystems.getDefault] and [FileSystems.getFileSystem] are
+       intentionally not modeled because they return an existing filesystem. *)
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.file.FileSystems")
+    &:: "newFileSystem"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.file.FileSystem"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.file.FileSystem")
+    &:: "newWatchService"
+    <>--> Resource.allocate_returned ~exn_class_name:"java.io.IOException"
+            "java.nio.file.WatchService"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.file.FileSystem")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.filesystem_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.file.WatchService")
+    &:: "take" <>$ any_arg
+    $--> Resource.use ~exn_class_name:"java.lang.InterruptedException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.file.WatchService")
+    &:: "poll" <>$ any_arg $--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.nio.file.WatchService")
+    &:: "poll" <>$ any_arg $+ any_arg $+ any_arg
+    $--> Resource.use ~exn_class_name:"java.lang.InterruptedException"
     |> with_non_disj
     (* [Files.lines], [Files.walk], [Files.find] and [Files.list] return a fresh stream without a
        modeled constructor, so the stream was never tracked (same gap as the other [Files]
