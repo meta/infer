@@ -184,25 +184,23 @@ module Resource = struct
     allocate_aux ~exn_class_name this_arg (Some delegation)
 
 
-  (* Static factories such as [java.nio.file.Files.newInputStream] return a fresh resource
-     without going through a modeled constructor, so the returned object was never tracked
-     (#2110). Allocate the return value as a resource of type [class_name] directly. *)
-  let allocate_returned ?exn_class_name class_name : model_no_non_disj =
+  (* Like [allocate_returned] below, for static factories such as [URLClassLoader.newInstance] that
+     do not declare a checked exception. *)
+  let allocate_returned_no_exception class_name : model_no_non_disj =
    fun ({callee_procname} as model_data) astate ->
     let allocator = Attribute.JavaResource (JavaClassName.from_string class_name) in
     let desc = Procname.to_simplified_string ~withclass:true callee_procname in
-    let alloc_state =
-      let<++> astate =
-        Basic.alloc_not_null ~desc allocator None ~initialize:true model_data astate
-      in
-      astate
-    in
-    match exn_class_name with
-    | None ->
-        alloc_state
-    | Some exn_class_name ->
-        alloc_state
-        @ call_may_throw_exception (JavaClassName.from_string exn_class_name) model_data astate
+    let<++> astate = Basic.alloc_not_null ~desc allocator None ~initialize:true model_data astate in
+    astate
+
+
+  (* Static factories such as [java.nio.file.Files.newInputStream] return a fresh resource
+     without going through a modeled constructor, so the returned object was never tracked
+     (#2110). Allocate the return value as a resource of type [class_name] directly. *)
+  let allocate_returned ~exn_class_name class_name : model_no_non_disj =
+   fun model_data astate ->
+    allocate_returned_no_exception class_name model_data astate
+    @ call_may_throw_exception (JavaClassName.from_string exn_class_name) model_data astate
 
 
   (* [FileInputStream.getChannel] and friends return a channel that is closed together with the
@@ -1311,7 +1309,7 @@ let matchers : matcher list =
     |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.net.URLClassLoader")
     &:: "newInstance"
-    <>--> Resource.allocate_returned "java.net.URLClassLoader"
+    <>--> Resource.allocate_returned_no_exception "java.net.URLClassLoader"
     |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.lang.ClassLoader")
     &::+ (fun _ proc_name_str ->
