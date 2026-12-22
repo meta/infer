@@ -481,6 +481,7 @@ module Resource = struct
   let scanner_returns_receiver =
     StringSet.of_list ["reset"; "skip"; "useDelimiter"; "useLocale"; "useRadix"]
 
+
   (* Read-only ZipFile/JarFile accessors. They do not close the archive, and leaving them unknown
      makes Pulse drop the resource as soon as one of them is called (#2106). *)
   let zipfile_usage_modeled =
