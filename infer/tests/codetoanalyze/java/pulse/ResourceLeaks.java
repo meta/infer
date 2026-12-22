@@ -1868,6 +1868,31 @@ public class ResourceLeaks {
     scanner.close();
   }
 
+  void scannerNotClosedAfterNextLineBad() throws IOException {
+    Scanner scanner = new Scanner(new FileInputStream("file.txt"));
+    if (scanner.hasNextLine()) {
+      scanner.nextLine();
+    }
+  }
+
+  void scannerNotClosedAfterNextIntBad() throws IOException {
+    Scanner scanner = new Scanner(new FileInputStream("file.txt"));
+    scanner.nextInt();
+  }
+
+  void scannerNotClosedAfterUseDelimiterBad() throws IOException {
+    Scanner scanner = new Scanner(new FileInputStream("file.txt")).useDelimiter(",");
+    scanner.next();
+  }
+
+  void scannerClosedAfterUseDelimiterAndNextLineOk() throws IOException {
+    try (Scanner scanner = new Scanner(new FileInputStream("file.txt")).useDelimiter(",")) {
+      if (scanner.hasNextLine()) {
+        scanner.nextLine();
+      }
+    }
+  }
+
   void processDestroyedOk() {
     Process process = null;
     try {

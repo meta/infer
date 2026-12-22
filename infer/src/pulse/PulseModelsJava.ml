@@ -440,6 +440,49 @@ module Resource = struct
 
   let printstream_returns_receiver = StringSet.of_list ["append"; "format"; "printf"]
 
+  (* [java.util.Scanner] read/query methods do not close the scanner and do not throw checked
+     exceptions (any [IOException] from the underlying source is swallowed and exposed via
+     [ioException]). Left unknown, any of them makes Pulse drop a scanner that wraps a resource
+     such as [FileInputStream], so forgetting [close] is missed. [reset], [skip], [useDelimiter],
+     [useLocale] and [useRadix] return the same scanner. *)
+  let scanner_usage_modeled =
+    StringSet.of_list
+      [ "delimiter"
+      ; "findAll"
+      ; "findInLine"
+      ; "findWithinHorizon"
+      ; "hasNext"
+      ; "hasNextBigDecimal"
+      ; "hasNextBigInteger"
+      ; "hasNextBoolean"
+      ; "hasNextByte"
+      ; "hasNextDouble"
+      ; "hasNextFloat"
+      ; "hasNextInt"
+      ; "hasNextLine"
+      ; "hasNextLong"
+      ; "hasNextShort"
+      ; "ioException"
+      ; "locale"
+      ; "match"
+      ; "next"
+      ; "nextBigDecimal"
+      ; "nextBigInteger"
+      ; "nextBoolean"
+      ; "nextByte"
+      ; "nextDouble"
+      ; "nextFloat"
+      ; "nextInt"
+      ; "nextLine"
+      ; "nextLong"
+      ; "nextShort"
+      ; "radix"
+      ; "tokens" ]
+
+
+  let scanner_returns_receiver =
+    StringSet.of_list ["reset"; "skip"; "useDelimiter"; "useLocale"; "useRadix"]
+
   (* Read-only ZipFile/JarFile accessors. They do not close the archive, and leaving them unknown
      makes Pulse drop the resource as soon as one of them is called (#2106). *)
   let zipfile_usage_modeled =
@@ -1787,6 +1830,14 @@ let matchers : matcher list =
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.printstream_returns_receiver)
     <>$ capt_arg_payload
     $+...$--> Basic.id_first_arg ~desc:"java.io.PrintStream"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.Scanner")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.scanner_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.Scanner")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.scanner_returns_receiver)
+    <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.util.Scanner"
     |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.Closeable")
     &:: "close" <>$ capt_arg_payload $--> Resource.release |> with_non_disj
