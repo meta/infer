@@ -423,6 +423,28 @@ module Resource = struct
     null_state @ entry_state @ exn_state
 
 
+  (* [java.util.logging.FileHandler] constructors open a log file, which stays open until
+     [FileHandler.close]. The constructors are skipped, so the handler was never tracked as a
+     resource and not closing it was missed. [Handler.close] does not implement [Closeable], so the
+     generic [close] model does not release it. [publish], [flush] and the getter/setter methods do
+     not close the handler and do not throw checked exceptions. [setEncoding] may throw
+     [UnsupportedEncodingException]. *)
+  let file_handler_usage_modeled =
+    StringSet.of_list
+      [ "flush"
+      ; "getEncoding"
+      ; "getErrorManager"
+      ; "getFilter"
+      ; "getFormatter"
+      ; "getLevel"
+      ; "isLoggable"
+      ; "publish"
+      ; "setErrorManager"
+      ; "setFilter"
+      ; "setFormatter"
+      ; "setLevel" ]
+
+
   let writer_resource_usage_modeled = StringSet.of_list ["flush"; "write"]
 
   (* PrintWriter print/println/printf/format do not throw IOException. Without models,
@@ -1384,6 +1406,19 @@ let matchers : matcher list =
     &:: "<init>" <>$ capt_arg_payload
     $+...$--> Resource.allocate ~exn_class_name:"java.io.IOException"
     |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.logging.FileHandler")
+    &:: "<init>" <>$ capt_arg_payload
+    $+...$--> Resource.allocate ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.logging.Handler")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.file_handler_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.logging.Handler")
+    &:: "setEncoding" <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.UnsupportedEncodingException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.logging.Handler")
+    &:: "close" <>$ capt_arg_payload $--> Resource.release_no_exception |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.util.zip.ZipFile")
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.zipfile_usage_modeled)
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
