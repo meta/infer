@@ -423,6 +423,34 @@ module Resource = struct
     null_state @ entry_state @ exn_state
 
 
+  (* [java.util.Formatter] constructors that take a file name or a [File] open that file, which stays
+     open until [Formatter.close]. Those constructors are skipped, so the formatter was never tracked
+     as a resource and not closing it was missed. Constructors that wrap an existing destination are
+     left alone. *)
+  let formatter_constructor this : model_no_non_disj =
+   fun ({callee_procname} as model_data) astate ->
+    let opens_file =
+      match Procname.get_parameters callee_procname with
+      | Procname.Parameter.JavaParameter first :: _ -> (
+        match first.Typ.desc with
+        | Typ.Tptr ({Typ.desc= Typ.Tstruct (Typ.JavaClass cn)}, _) ->
+            let name = JavaClassName.to_string cn in
+            String.equal name "java.lang.String" || String.equal name "java.io.File"
+        | _ ->
+            false )
+      | _ ->
+          false
+    in
+    if opens_file then allocate ~exn_class_name:"java.io.IOException" this model_data astate
+    else Basic.skip model_data astate
+
+
+  let formatter_returns_receiver = StringSet.of_list ["format"]
+
+  let formatter_usage_modeled =
+    StringSet.of_list ["flush"; "ioException"; "locale"; "out"; "toString"]
+
+
   let writer_resource_usage_modeled = StringSet.of_list ["flush"; "write"]
 
   (* PrintWriter print/println/printf/format do not throw IOException. Without models,
@@ -1384,6 +1412,16 @@ let matchers : matcher list =
     &:: "<init>" <>$ capt_arg_payload
     $+...$--> Resource.allocate ~exn_class_name:"java.io.IOException"
     |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.Formatter")
+    &:: "<init>" <>$ capt_arg_payload $+...$--> Resource.formatter_constructor |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.Formatter")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.formatter_returns_receiver)
+    <>$ capt_arg_payload
+    $+...$--> Basic.id_first_arg ~desc:"java.util.Formatter"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.Formatter")
+    &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.formatter_usage_modeled)
+    <>$ any_arg $+...$--> Basic.skip |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.util.zip.ZipFile")
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.zipfile_usage_modeled)
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj

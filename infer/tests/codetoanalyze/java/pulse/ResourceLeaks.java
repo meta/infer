@@ -62,6 +62,7 @@ import java.nio.file.Path;
 import java.nio.file.WatchService;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.Formatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -2146,6 +2147,43 @@ public class ResourceLeaks {
     r = new MyResource(new FileInputStream("testing.txt"));
     r.indirectCallToUnknownClose();
   }
+  // java.util.Formatter constructors that take a file name or a File open that file. The
+  // constructors are skipped, so the formatter was never tracked and not closing it was missed.
+
+  public void formatterFileNotClosedBad(String path) throws IOException {
+    Formatter formatter = new Formatter(path);
+    formatter.format("%d", 1);
+  }
+
+  public void formatterFileObjectNotClosedBad(File file) throws IOException {
+    Formatter formatter = new Formatter(file);
+    formatter.flush();
+  }
+
+  public void formatterFileNotClosedWithoutUseBad(String path) throws FileNotFoundException {
+    Formatter formatter = new Formatter(path);
+  }
+
+  public void formatterFileClosedOk(String path) throws IOException {
+    Formatter formatter = new Formatter(path);
+    try {
+      formatter.format("%d", 1);
+    } finally {
+      formatter.close();
+    }
+  }
+
+  public void formatterFileTryWithResourcesOk(File file) throws IOException {
+    try (Formatter formatter = new Formatter(file)) {
+      formatter.format("%s", "a");
+    }
+  }
+
+  public void formatterAppendableNotAFileOk() {
+    Formatter formatter = new Formatter(new StringBuilder());
+    formatter.format("%d", 1);
+  }
+
   // Optional resource tests (issue #1951)
 
   // The FileInputStream wrapped by the Optional is never closed -> leak.
