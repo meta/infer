@@ -2146,6 +2146,39 @@ public class ResourceLeaks {
     r = new MyResource(new FileInputStream("testing.txt"));
     r.indirectCallToUnknownClose();
   }
+  // java.util.logging.FileHandler constructors open a log file. The constructors are skipped, and
+  // Handler.close does not implement Closeable, so not closing the handler was missed.
+
+  public void fileHandlerNotClosedAfterPublishBad(String pattern) throws IOException {
+    java.util.logging.FileHandler handler = new java.util.logging.FileHandler(pattern);
+    handler.publish(new java.util.logging.LogRecord(java.util.logging.Level.INFO, "x"));
+  }
+
+  public void fileHandlerNotClosedAfterFlushBad(String pattern) throws IOException {
+    java.util.logging.FileHandler handler = new java.util.logging.FileHandler(pattern, 1000, 3);
+    handler.flush();
+  }
+
+  public void fileHandlerNotClosedWithoutUseBad() throws IOException {
+    java.util.logging.FileHandler handler = new java.util.logging.FileHandler();
+  }
+
+  public void fileHandlerClosedOk(String pattern) throws IOException {
+    java.util.logging.FileHandler handler = new java.util.logging.FileHandler(pattern);
+    try {
+      handler.publish(new java.util.logging.LogRecord(java.util.logging.Level.INFO, "x"));
+      handler.flush();
+    } finally {
+      handler.close();
+    }
+  }
+
+  public void fileHandlerPatternClosedOk(String pattern) throws IOException {
+    java.util.logging.FileHandler handler =
+        new java.util.logging.FileHandler(pattern, 1000L, 3, true);
+    handler.close();
+  }
+
   // Optional resource tests (issue #1951)
 
   // The FileInputStream wrapped by the Optional is never closed -> leak.
