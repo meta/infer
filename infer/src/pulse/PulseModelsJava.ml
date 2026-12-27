@@ -447,8 +447,21 @@ module Resource = struct
 
   let formatter_returns_receiver = StringSet.of_list ["format"]
 
-  let formatter_usage_modeled =
-    StringSet.of_list ["flush"; "ioException"; "locale"; "out"; "toString"]
+  let formatter_usage_modeled = StringSet.of_list ["flush"; "ioException"; "locale"; "out"]
+
+  (* [Formatter.toString] does not close the formatter and returns a fresh string. Record that
+     return value the way an unknown call would, so taint flows through it and keeps the
+     [Formatter.toString] expression, but do not havoc the receiver, which would drop the tracked
+     resource. *)
+  let formatter_to_string args : model_no_non_disj =
+   fun {path; callee_procname; location; ret= ret_id, _} astate ->
+    let actuals = List.map args ~f:(fun {FuncArg.arg_payload= actual; typ} -> (actual, typ)) in
+    let actuals_hists = List.map actuals ~f:(fun ((_, hist), _) -> hist) in
+    let reason = CallEvent.SkippedKnownCall callee_procname in
+    let ret_addr = AbstractValue.mk_fresh () in
+    let hist = ValueHistory.unknown_call reason actuals_hists location path.PathContext.timestamp in
+    let astate = PulseOperations.write_id ret_id (ret_addr, hist) astate in
+    Decompiler.add_call_source ret_addr reason actuals astate |> Basic.ok_continue
 
 
   let writer_resource_usage_modeled = StringSet.of_list ["flush"; "write"]
@@ -1422,6 +1435,8 @@ let matchers : matcher list =
   ; +map_context_tenv (PatternMatch.Java.implements "java.util.Formatter")
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.formatter_usage_modeled)
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.util.Formatter")
+    &:: "toString" &++> Resource.formatter_to_string |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.util.zip.ZipFile")
     &::+ (fun _ proc_name_str -> StringSet.mem proc_name_str Resource.zipfile_usage_modeled)
     <>$ any_arg $+...$--> Basic.skip |> with_non_disj
