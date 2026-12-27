@@ -766,6 +766,9 @@ let pulse_models_to_treat_as_unknown_for_taint =
   [ ClassAndMethodNames
       { class_names= ["java.lang.StringBuilder"]
       ; method_names= ["append"; "delete"; "replace"; "setLength"] }
+  ; ClassAndMethodNames
+      { class_names= ["java.util.Formatter"]
+      ; method_names= ["<init>"; "format"; "flush"; "ioException"; "locale"; "out"; "toString"] }
   ; ProcedureNameRegex
       { name_regex= Str.regexp "std::basic_string<.*>::basic_string"
       ; exclude_in= None
