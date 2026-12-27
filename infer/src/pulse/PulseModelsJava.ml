@@ -423,6 +423,43 @@ module Resource = struct
     null_state @ entry_state @ exn_state
 
 
+  (* [java.io.DataInputStream] and [java.io.DataOutputStream] typed read/write methods do not
+     close the stream and may throw [IOException]. Left unknown, any of them makes Pulse drop the
+     stream, so forgetting [close] or leaking when a read/write throws is missed.
+     [DataOutputStream.size] does not throw. *)
+  let data_input_stream_usage_modeled_throws_IOException =
+    StringSet.of_list
+      [ "readBoolean"
+      ; "readByte"
+      ; "readChar"
+      ; "readDouble"
+      ; "readFloat"
+      ; "readFully"
+      ; "readInt"
+      ; "readLine"
+      ; "readLong"
+      ; "readShort"
+      ; "readUTF"
+      ; "readUnsignedByte"
+      ; "readUnsignedShort"
+      ; "skipBytes" ]
+
+
+  let data_output_stream_usage_modeled_throws_IOException =
+    StringSet.of_list
+      [ "writeBoolean"
+      ; "writeByte"
+      ; "writeBytes"
+      ; "writeChar"
+      ; "writeChars"
+      ; "writeDouble"
+      ; "writeFloat"
+      ; "writeInt"
+      ; "writeLong"
+      ; "writeShort"
+      ; "writeUTF" ]
+
+
   let writer_resource_usage_modeled = StringSet.of_list ["flush"; "write"]
 
   (* PrintWriter print/println/printf/format do not throw IOException. Without models,
@@ -1797,6 +1834,20 @@ let matchers : matcher list =
     <>$ any_arg
     $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
     |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.DataInputStream")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.data_input_stream_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.DataOutputStream")
+    &::+ (fun _ proc_name_str ->
+    StringSet.mem proc_name_str Resource.data_output_stream_usage_modeled_throws_IOException )
+    <>$ any_arg
+    $+...$--> Resource.use ~exn_class_name:"java.io.IOException"
+    |> with_non_disj
+  ; +map_context_tenv (PatternMatch.Java.implements "java.io.DataOutputStream")
+    &:: "size" <>$ any_arg $+...$--> Basic.skip |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.BufferedReader")
     &:: "readLine" <>$ any_arg $+...$--> Resource.read_line |> with_non_disj
   ; +map_context_tenv (PatternMatch.Java.implements "java.io.File")

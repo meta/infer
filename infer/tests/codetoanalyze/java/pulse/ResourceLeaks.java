@@ -18,6 +18,7 @@ import com.google.common.base.Preconditions;
 import com.google.common.io.Closeables;
 import java.io.BufferedInputStream;
 import java.io.Closeable;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -2146,6 +2147,68 @@ public class ResourceLeaks {
     r = new MyResource(new FileInputStream("testing.txt"));
     r.indirectCallToUnknownClose();
   }
+  // DataInputStream and DataOutputStream typed reads and writes do not close the stream.
+  // Left unknown, Pulse drops the stream as soon as one of them is called, so not closing it is
+  // missed.
+
+  public int dataInputStreamNotClosedAfterReadIntBad(InputStream in) throws IOException {
+    DataInputStream din = new DataInputStream(in);
+    return din.readInt();
+  }
+
+  public String dataInputStreamNotClosedAfterReadUTFBad(InputStream in) throws IOException {
+    DataInputStream din = new DataInputStream(in);
+    return din.readUTF();
+  }
+
+  public void dataInputStreamNotClosedOnReadFullyExceptionBad(InputStream in) {
+    DataInputStream din;
+    try {
+      din = new DataInputStream(in);
+      din.readFully(new byte[4]);
+      din.close();
+    } catch (IOException e) {
+    }
+  }
+
+  public int dataInputStreamReadIntClosedOk(InputStream in) throws IOException {
+    try (DataInputStream din = new DataInputStream(in)) {
+      return din.readInt();
+    }
+  }
+
+  public void dataOutputStreamNotClosedAfterWriteIntBad(OutputStream out) throws IOException {
+    DataOutputStream dout = new DataOutputStream(out);
+    dout.writeInt(1);
+  }
+
+  public void dataOutputStreamNotClosedAfterWriteUTFBad(OutputStream out) throws IOException {
+    DataOutputStream dout = new DataOutputStream(out);
+    dout.writeUTF("hello");
+  }
+
+  public void dataOutputStreamNotClosedOnWriteIntExceptionBad(OutputStream out) {
+    DataOutputStream dout;
+    try {
+      dout = new DataOutputStream(out);
+      dout.writeInt(1);
+      dout.close();
+    } catch (IOException e) {
+    }
+  }
+
+  public void dataOutputStreamNotClosedAfterSizeBad(OutputStream out) throws IOException {
+    DataOutputStream dout = new DataOutputStream(out);
+    int written = dout.size();
+  }
+
+  public void dataOutputStreamWriteIntClosedOk(OutputStream out) throws IOException {
+    try (DataOutputStream dout = new DataOutputStream(out)) {
+      dout.writeInt(1);
+      dout.writeUTF("hello");
+    }
+  }
+
   // Optional resource tests (issue #1951)
 
   // The FileInputStream wrapped by the Optional is never closed -> leak.
