@@ -11,4 +11,12 @@
     <module>module1</module>
     <module>module2parent</module>
   </modules>
+  <profiles>
+    <profile>
+      <id>only-module1</id>
+      <modules>
+        <module>module1</module>
+      </modules>
+    </profile>
+  </profiles>
 </project>

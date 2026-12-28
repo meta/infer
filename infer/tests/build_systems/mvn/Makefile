@@ -50,3 +50,6 @@ issues.exp.test: $(foreach mvndir,$(MVN_DIRS),issues-$(mvndir).exp.test)
 	  echo "-- $$mvndir" >> $@; \
 	  cat issues-$$mvndir.exp.test >> $@; \
 	done
+#	infer should have restored the original pom.xml files
+	$(QUIET)echo "-- pom.xml files with an infer-capture profile" >> $@
+	$(QUIET)grep -l infer-capture $(filter %/pom.xml,$(SOURCES)) >> $@
