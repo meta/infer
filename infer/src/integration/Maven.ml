@@ -7,6 +7,7 @@
 open! IStd
 module CLOpt = CommandLineOption
 module L = Logging
+module Visited = HashSet.Make (String)
 
 let infer_profile_name = "infer-capture"
 
@@ -162,10 +163,16 @@ let add_profile_to_pom_in_directory dir =
 
 
 let capture ~prog ~args =
+  let visited = Visited.create 16 in
   while not (List.is_empty !pom_worklist) do
     let pom = List.hd_exn !pom_worklist in
     pom_worklist := List.tl_exn !pom_worklist ;
-    add_profile_to_pom_in_directory pom
+    (* A module can be listed several times, e.g. in several profiles. Only process it once,
+       otherwise the saved copy of its original pom.xml gets overwritten with infer's version. *)
+    let real_path = Utils.realpath pom in
+    if not (Visited.mem visited real_path) then (
+      Visited.add real_path visited ;
+      add_profile_to_pom_in_directory pom )
   done ;
   let extra_args = ["-P"; infer_profile_name] in
   let capture_args = args @ extra_args in
