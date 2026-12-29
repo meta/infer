@@ -7,7 +7,7 @@ TESTS_DIR = ../..
 
 INFERPRINT_OPTIONS = --issues-tests
 
-MVN_DIRS = app_with_submodules  simple_app  app_with_infer_profile  app_with_profiles
+MVN_DIRS = app_with_submodules  simple_app  app_with_plugin_config  app_with_infer_profile  app_with_profiles
 MVN_ROOT = ../codetoanalyze/mvn
 SOURCES = $(shell find $(MVN_ROOT) -type f -name '*.java' -o -name 'pom.xml')
 
@@ -35,7 +35,9 @@ infer-out-%/report.json: $(JAVA_DEPS) $(SOURCES)
 
 infer-out-app_with_submodules/report.json: infer-out-simple_app/report.json
 
-infer-out-simple_app/report.json: infer-out-app_with_infer_profile/report.json
+infer-out-simple_app/report.json: infer-out-app_with_plugin_config/report.json
+
+infer-out-app_with_plugin_config/report.json: infer-out-app_with_infer_profile/report.json
 
 infer-out-app_with_infer_profile/report.json: infer-out-app_with_profiles/report.json
 
