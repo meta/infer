@@ -46,11 +46,13 @@ let pom_worklist = ref [CLOpt.init_work_dir]
 
 let add_infer_profile_to_xml dir maven_xml infer_xml =
   let copy xml_in xml_out = Xmlm.output xml_out (Xmlm.input xml_in) in
-  (* whether we ever found a <profiles> tag *)
+  (* whether we ever found the <profiles> tag of the project *)
   let found_profiles_tag = ref false in
   (* whether there already is an infer profile --this will always be true at the end *)
   let found_infer_profile = ref false in
-  (* Process an xml document from the root. Assume the Dtd has already been handled. *)
+  (* Process an xml document from the root. Assume the Dtd has already been handled. Tags are matched
+     by their full path because the configuration of a plugin can contain <profiles> and <modules>
+     tags of its own. *)
   let rec process_root xml_in xml_out = process xml_in xml_out []
   and insert_infer_profile xml_out =
     let infer_xml = Xmlm.make_input ~strip:false (`String (0, Lazy.force infer_profile)) in
@@ -62,12 +64,12 @@ let add_infer_profile_to_xml dir maven_xml infer_xml =
     match elt_in with
     | `El_start tag ->
         Xmlm.output xml_out elt_in ;
-        let tag_name = snd (fst tag) in
-        if String.equal tag_name "profiles" then found_profiles_tag := true ;
-        process xml_in xml_out (tag_name :: tag_stack)
+        let tag_stack = snd (fst tag) :: tag_stack in
+        (match tag_stack with ["profiles"; "project"] -> found_profiles_tag := true | _ -> ()) ;
+        process xml_in xml_out tag_stack
     | `El_end -> (
         ( match tag_stack with
-        | "profiles" :: _ when not !found_infer_profile ->
+        | ["profiles"; "project"] when not !found_infer_profile ->
             (* found the </profiles> tag but no infer profile found, add one *)
             insert_infer_profile xml_out
         | [_] when not !found_profiles_tag ->
@@ -92,10 +94,11 @@ let add_infer_profile_to_xml dir maven_xml infer_xml =
     | `Data data ->
         Xmlm.output xml_out elt_in ;
         ( match tag_stack with
-        | "id" :: "profile" :: "profiles" :: _ when String.equal data infer_profile_name ->
+        | ["id"; "profile"; "profiles"; "project"] when String.equal data infer_profile_name ->
             L.(debug Capture Quiet) "Found infer profile, not adding one@." ;
             found_infer_profile := true
-        | "module" :: "modules" :: _ ->
+        | ["module"; "modules"; "project"] | ["module"; "modules"; "profile"; "profiles"; "project"]
+          ->
             let abs_data = dir ^/ data in
             L.(debug Capture Quiet) "Adding maven module %s@." abs_data ;
             pom_worklist := abs_data :: !pom_worklist
