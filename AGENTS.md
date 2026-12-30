@@ -25,7 +25,6 @@ All build commands run from the repository root. You must have run `./build-infe
 | Command                                                     | Purpose                                                |
 | ----------------------------------------------------------- | ------------------------------------------------------ |
 | `make -j 4 test`                                            | Run all tests (adjust parallelism to your cores)       |
-| `make -j test_build`                                        | Verify build has no warnings                           |
 | `make test-replace`                                         | Update expected test outputs after intentional changes |
 | `make direct_{lang}_{analyzer}_test`                        | Run a single test suite (rebuilds infer first)         |
 | `make -C infer/tests/codetoanalyze/{lang}/{analyzer}/ test` | Run a single test suite (assumes infer is up-to-date)  |

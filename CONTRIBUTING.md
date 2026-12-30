@@ -13,7 +13,7 @@ We welcome contributions via [pull requests on GitHub](https://github.com/facebo
 ### Development Dependencies
 
 You'll want to install a few more dependencies to comfortably hack on the infer codebase;
-in order to do this run `./build_infer.sh` which will allow you to then run:
+in order to do this run `./build-infer.sh` which will allow you to then run:
 ```sh
 make devsetup
 ```
@@ -130,8 +130,8 @@ Error: This expression has type int but an expression was expected of type
 - Alias and use `module L = Logging` for all your logging needs. Refer to its API in Logging.mli for
   documentation.
 
-- Check that your code compiles without warnings with `make -j test_build` (this also runs as part
-  of `make test`).
+- Check that your code compiles without warnings with `make -j`: the default "dev" build mode makes
+  warnings fatal (this build also runs as part of `make test`).
 
 - Apart from `IStd` and `PolyVariantEqual`, refrain from globally `open`ing modules. Using
   local open instead when it improves readability: `let open MyModule in ...`.
@@ -170,7 +170,7 @@ Follow `clang-format` (see ".clang-format" at the root of the repository).
 
 ## Testing your Changes
 
-- Make sure infer builds: `make -j test_build`. Refer to the [installation
+- Make sure infer builds: `make -j`. Refer to the [installation
   document](https://github.com/facebook/infer/blob/main/INSTALL.md) for details.
 
 - Run the tests: `make -j 4 test` (adjust 4 to the number of cores available of your machine). The
@@ -188,9 +188,8 @@ Follow `clang-format` (see ".clang-format" at the root of the repository).
 
 - To add a test that infer finds (or does not find) a particular issue, add your test in
   "infer/tests/codetoanalyze/{language}/{analyzer}/". Look at the `Makefile` in that directory and
-  make sure it runs your test. "{analyzer}" is often an infer analyzer (as in
-  `infer -a {analyzer}`), with some special cases:
-  - "errors" is "infer"
+  make sure it runs your test. "{analyzer}" is often the name of an infer
+  analysis, such as "pulse" or "racerd", with a special case:
   - "frontend" is a mode where the expected output is the result of the translation of the program
      by infer's clang frontend into infer's intermediate representation.
 
